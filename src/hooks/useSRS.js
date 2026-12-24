@@ -1,8 +1,13 @@
 import { useMemo, useCallback } from 'react';
 import { generateId } from '../utils/storage';
+import { CARD_LEVEL_MAP } from '../data/initialFlashcards';
 
 const DAY_MS = 86400000;
-const MINUTE_MS = 60000;
+
+export function getCardLevel(card) {
+  if (!card) return null;
+  return card.level || CARD_LEVEL_MAP[card.id] || null;
+}
 
 /**
  * Compute next SM-2 scheduling state for a card given rating:
@@ -143,7 +148,26 @@ export function parseBatchCards(rawText, lang = 'jp') {
   return parsed;
 }
 
-export function useSRS(flashcards, setFlashcards, addToast) {
+export function useSRS(flashcards, setFlashcards, addToast, levelSettings = null) {
+  const matchesSelectedLevels = useCallback(
+    (card) => {
+      if (!levelSettings) return true;
+      const lvl = getCardLevel(card);
+      // Custom cards without an explicit level are always shown
+      if (!lvl) return true;
+      if (card.lang === 'jp') {
+        const allowed = levelSettings.jpLevels;
+        return !Array.isArray(allowed) || allowed.length === 0 || allowed.includes(lvl);
+      }
+      if (card.lang === 'fr') {
+        const allowed = levelSettings.frLevels;
+        return !Array.isArray(allowed) || allowed.length === 0 || allowed.includes(lvl);
+      }
+      return true;
+    },
+    [levelSettings]
+  );
+
   const stats = useMemo(() => {
     const now = Date.now();
     let dueCount = 0;
@@ -160,6 +184,7 @@ export function useSRS(flashcards, setFlashcards, addToast) {
         reportedCount += 1;
         return; // Reported cards are removed from active study queues until fixed
       }
+      if (!matchesSelectedLevels(c)) return;
       if (c.isLeech || (c.lapses || 0) >= 3) leechCount += 1;
       if ((c.repetitions || 0) === 0 && (!c.nextReviewAt || c.nextReviewAt === 0)) {
         newCount += 1;
@@ -178,7 +203,7 @@ export function useSRS(flashcards, setFlashcards, addToast) {
       jpCount,
       frCount,
     };
-  }, [flashcards]);
+  }, [flashcards, matchesSelectedLevels]);
 
   const getFilteredQueue = useCallback(
     (langFilter = 'all', deckMode = 'due', nowTs = Date.now()) => {
@@ -190,6 +215,7 @@ export function useSRS(flashcards, setFlashcards, addToast) {
           }
           // Skip reported cards immediately from active review / new / leech queues
           if (c.reported) return false;
+          if (!matchesSelectedLevels(c)) return false;
           if (deckMode === 'new') {
             return (c.repetitions || 0) === 0 && (!c.nextReviewAt || c.nextReviewAt === 0);
           }
@@ -207,7 +233,7 @@ export function useSRS(flashcards, setFlashcards, addToast) {
           return (b.lapses || 0) - (a.lapses || 0);
         });
     },
-    [flashcards]
+    [flashcards, matchesSelectedLevels]
   );
 
   const reviewCard = useCallback(

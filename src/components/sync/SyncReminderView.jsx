@@ -12,12 +12,14 @@ import {
   Layers,
   ExternalLink,
   Check,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { ReminderPanel } from './ReminderPanel';
 import { QuickTransferPanel } from './QuickTransferPanel';
 import { CloudSyncPanel } from './CloudSyncPanel';
 import { JsonBackupPanel } from './JsonBackupPanel';
 import { DeckManagerPanel } from './DeckManagerPanel';
+import { JP_LEVELS, FR_LEVELS } from '../../data/initialFlashcards';
 import { getGeminiConfig, saveGeminiConfig } from '../../utils/geminiQuiz';
 
 /* global __APP_BUILD_TIME__ */
@@ -27,6 +29,10 @@ const SUBPAGE_META = {
   deck: {
     title: '词库管理',
     subtitle: '新增、批量导入、搜索与修正双语 SRS 词卡',
+  },
+  levels: {
+    title: '词卡难度等级',
+    subtitle: '勾选日语 JLPT 与法语 CEFR 等级，自动筛选刷卡范围',
   },
   gemini: {
     title: 'AI 课后出题配置',
@@ -84,6 +90,7 @@ export function SyncReminderView({
   onToggleTheme,
   initialSection = null,
   onOpenScanner,
+  onUpdateDifficultyLevels,
   onUpdateReminderItem,
   onUpdateWebhookUrl,
   onPreviewImport,
@@ -170,6 +177,93 @@ export function SyncReminderView({
         {activeSubPage === 'deck' && srs && (
           <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 shadow-sm">
             <DeckManagerPanel flashcards={state.flashcards} srs={srs} addToast={addToast} />
+          </div>
+        )}
+
+        {activeSubPage === 'levels' && (
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 shadow-sm space-y-5">
+            <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 leading-relaxed">
+              选择你当前阶段要背诵的词卡难度等级；词卡页会自动按所选等级筛选出题（自定义新增和错题转化的词卡始终保留显示）。
+            </p>
+
+            {/* Japanese Levels */}
+            <div className="space-y-2.5">
+              <div className="text-xs font-bold text-jp">日语 JLPT 难度等级</div>
+              <div className="grid grid-cols-4 gap-2">
+                {JP_LEVELS.map((lvl) => {
+                  const selected = (state.settings?.jpLevels || JP_LEVELS).includes(lvl);
+                  return (
+                    <button
+                      key={lvl}
+                      type="button"
+                      onClick={() => {
+                        const cur = state.settings?.jpLevels || JP_LEVELS;
+                        const next = selected
+                          ? cur.length > 1
+                            ? cur.filter((x) => x !== lvl)
+                            : cur
+                          : [...cur, lvl];
+                        if (selected && cur.length === 1) {
+                          addToast?.('请至少保留一个日语难度等级', 'warning');
+                          return;
+                        }
+                        onUpdateDifficultyLevels?.({ jpLevels: next });
+                      }}
+                      className={`min-h-[44px] rounded-xl text-sm font-bold border transition-all ${
+                        selected
+                          ? 'bg-jp text-white border-jp shadow-xs'
+                          : 'bg-slate-50 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700'
+                      }`}
+                    >
+                      {lvl}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* French Levels */}
+            <div className="space-y-2.5">
+              <div className="text-xs font-bold text-fr">法语 CEFR 难度等级</div>
+              <div className="grid grid-cols-3 gap-2">
+                {FR_LEVELS.map((lvl) => {
+                  const selected = (state.settings?.frLevels || FR_LEVELS).includes(lvl);
+                  return (
+                    <button
+                      key={lvl}
+                      type="button"
+                      onClick={() => {
+                        const cur = state.settings?.frLevels || FR_LEVELS;
+                        const next = selected
+                          ? cur.length > 1
+                            ? cur.filter((x) => x !== lvl)
+                            : cur
+                          : [...cur, lvl];
+                        if (selected && cur.length === 1) {
+                          addToast?.('请至少保留一个法语难度等级', 'warning');
+                          return;
+                        }
+                        onUpdateDifficultyLevels?.({ frLevels: next });
+                      }}
+                      className={`min-h-[44px] rounded-xl text-sm font-bold border transition-all ${
+                        selected
+                          ? 'bg-fr text-white border-fr shadow-xs'
+                          : 'bg-slate-50 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700'
+                      }`}
+                    >
+                      {lvl}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {srs && (
+              <div className="rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/70 dark:border-slate-800 px-3.5 py-2.5 text-xs text-slate-600 dark:text-slate-300">
+                当前生效范围内待复习词卡：
+                <strong className="text-slate-900 dark:text-white ml-1">{srs.stats.dueCount} 张</strong>
+              </div>
+            )}
           </div>
         )}
 
@@ -310,6 +404,15 @@ export function SyncReminderView({
               onClick={() => openSubPage('deck')}
             />
           )}
+          <SettingsMenuRow
+            icon={SlidersHorizontal}
+            iconTone="bg-rose-50 dark:bg-rose-950/50 text-jp dark:text-rose-400"
+            title="词卡难度等级"
+            subtitle={`日语 ${(state.settings?.jpLevels || JP_LEVELS).join('/')} · 法语 ${(
+              state.settings?.frLevels || FR_LEVELS
+            ).join('/')}`}
+            onClick={() => openSubPage('levels')}
+          />
           <SettingsMenuRow
             icon={Sparkles}
             iconTone="bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400"

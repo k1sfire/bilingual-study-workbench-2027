@@ -22,7 +22,7 @@ import { QrScannerModal } from './components/sync/QrScannerModal';
 
 export default function App() {
   const store = useStudyStore();
-  const srs = useSRS(store.state.flashcards, store.setFlashcards, store.addToast);
+  const srs = useSRS(store.state.flashcards, store.setFlashcards, store.addToast, store.state.settings);
   const reminder = useReminder(store.state.reminderSettings, store.addToast);
   const cloudSync = useCloudSync({
     state: store.state,
@@ -277,6 +277,7 @@ export default function App() {
             onToggleTheme={store.toggleTheme}
             initialSection={settingsSection}
             onOpenScanner={() => setScannerOpen(true)}
+            onUpdateDifficultyLevels={store.updateDifficultyLevels}
             onUpdateReminderItem={store.updateReminderItem}
             onUpdateWebhookUrl={store.updateWebhookUrl}
             onPreviewImport={openImportPreview}

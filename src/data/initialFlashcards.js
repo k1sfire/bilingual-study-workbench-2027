@@ -1,8 +1,23 @@
 export const INITIAL_CARD_TS = 1735000000000;
 
+export const JP_LEVELS = ['N5', 'N4', 'N3', 'N2'];
+export const FR_LEVELS = ['A1', 'A2', 'B1'];
+
+export const CARD_LEVEL_MAP = {
+  'jp-01': 'N5', 'jp-02': 'N5', 'jp-03': 'N5', 'jp-04': 'N5', 'jp-05': 'N5',
+  'jp-06': 'N5', 'jp-07': 'N5', 'jp-08': 'N5', 'jp-09': 'N5', 'jp-10': 'N5',
+  'jp-11': 'N5', 'jp-12': 'N4', 'jp-13': 'N5', 'jp-14': 'N5', 'jp-15': 'N4',
+  'jp-16': 'N4', 'jp-17': 'N4', 'jp-18': 'N4', 'jp-19': 'N4', 'jp-20': 'N4',
+  'fr-01': 'A1', 'fr-02': 'A1', 'fr-03': 'A1', 'fr-04': 'A1', 'fr-05': 'A1',
+  'fr-06': 'A1', 'fr-07': 'A1', 'fr-08': 'A1', 'fr-09': 'A2', 'fr-10': 'A2',
+  'fr-11': 'A1', 'fr-12': 'A2', 'fr-13': 'B1', 'fr-14': 'A2', 'fr-15': 'A2',
+  'fr-16': 'A1', 'fr-17': 'A2', 'fr-18': 'A1', 'fr-19': 'A2', 'fr-20': 'A2',
+};
+
 const createCard = (id, lang, front, reading, pos, back, example, exampleZh, tip) => ({
   id,
   lang,
+  level: CARD_LEVEL_MAP[id] || (lang === 'jp' ? 'N4' : 'A2'),
   front,
   reading,
   pos,

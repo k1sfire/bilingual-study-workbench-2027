@@ -31,6 +31,8 @@ export function createInitialState() {
       examDate: '2027-12-05',
       jpGoalHours: 500,
       frGoalHours: 180,
+      jpLevels: ['N5', 'N4', 'N3', 'N2'],
+      frLevels: ['A1', 'A2', 'B1'],
       theme: prefersDark ? 'dark' : 'light',
       updatedAt: INITIAL_SCHEDULE_TS,
     },
@@ -230,6 +232,27 @@ export function useStudyStore() {
       addToast(`已更新 JLPT N2 目标考试日期为 ${newDate}`, 'success');
     },
     [mutateState, addToast]
+  );
+
+  const updateDifficultyLevels = useCallback(
+    ({ jpLevels, frLevels }) => {
+      mutateState((prev) => ({
+        ...prev,
+        settings: {
+          ...prev.settings,
+          jpLevels:
+            Array.isArray(jpLevels) && jpLevels.length > 0
+              ? jpLevels
+              : prev.settings.jpLevels || ['N5', 'N4', 'N3', 'N2'],
+          frLevels:
+            Array.isArray(frLevels) && frLevels.length > 0
+              ? frLevels
+              : prev.settings.frLevels || ['A1', 'A2', 'B1'],
+          updatedAt: Date.now(),
+        },
+      }));
+    },
+    [mutateState]
   );
 
   // --- Today Check-in & Timer Settlement ---
@@ -631,6 +654,7 @@ export function useStudyStore() {
     dismissToast,
     toggleTheme,
     updateExamDate,
+    updateDifficultyLevels,
     toggleTaskCheckIn,
     settleTimerTask,
     addTaskResource,
