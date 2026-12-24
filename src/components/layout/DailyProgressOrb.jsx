@@ -1,7 +1,13 @@
 import React, { useState } from 'react';
 import { X, ShieldAlert, Sparkles, Timer, CheckCircle2 } from 'lucide-react';
 
-export function DailyProgressOrb({ metrics, dayMode, activeTab, onJumpToday }) {
+export function DailyProgressOrb({
+  metrics,
+  dayMode,
+  activeTab,
+  onJumpToday,
+  hasActiveTimer = false,
+}) {
   const [expanded, setExpanded] = useState(false);
 
   const todayTarget = dayMode === 'sunday' ? 90 : 105;
@@ -23,7 +29,9 @@ export function DailyProgressOrb({ metrics, dayMode, activeTab, onJumpToday }) {
 
   return (
     <div
-      className="fixed right-4 sm:right-6 bottom-[76px] md:bottom-6 z-40 flex flex-col items-end gap-2.5"
+      className={`fixed right-4 sm:right-6 ${
+        hasActiveTimer ? 'bottom-[132px]' : 'bottom-[76px]'
+      } md:bottom-6 z-40 flex flex-col items-end gap-2.5 transition-all duration-300`}
       aria-label="每日学习进度悬浮球"
     >
       {/* Expanded Mini Progress Card */}

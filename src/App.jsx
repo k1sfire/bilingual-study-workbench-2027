@@ -4,12 +4,13 @@ import { useStudyStore } from './hooks/useStudyStore';
 import { useSRS } from './hooks/useSRS';
 import { useReminder } from './hooks/useReminder';
 import { useCloudSync } from './hooks/useCloudSync';
-import { useSwipeNavigation } from './hooks/useSwipeNavigation';
 import { decodeCompactSyncCode } from './utils/mergeData';
-import { Header, NAV_ITEMS } from './components/layout/Header';
+import { playGentleChime } from './utils/audio';
+import { Header } from './components/layout/Header';
 import { MobileNav } from './components/layout/MobileNav';
 import { GoalDashboard } from './components/layout/GoalDashboard';
 import { DailyProgressOrb } from './components/layout/DailyProgressOrb';
+import { MiniFocusTimerBar } from './components/layout/MiniFocusTimerBar';
 import { ToastContainer } from './components/common/ToastContainer';
 import { Modal } from './components/common/Modal';
 import { PostStudyQuizModal } from './components/common/PostStudyQuizModal';
@@ -24,13 +25,7 @@ import { QrScannerModal } from './components/sync/QrScannerModal';
 
 export default function App() {
   const store = useStudyStore();
-  const srs = useSRS(
-    store.state.flashcards,
-    store.setFlashcards,
-    store.addToast,
-    store.state.settings,
-    store.deleteFlashcard
-  );
+  const srs = useSRS(store.state.flashcards, store.setFlashcards, store.addToast, store.state.settings);
   const reminder = useReminder(store.state.reminderSettings, store.addToast);
   const cloudSync = useCloudSync({
     state: store.state,
@@ -54,6 +49,125 @@ export default function App() {
   const [scannerOpen, setScannerOpen] = useState(false);
   const [quizContext, setQuizContext] = useState(null);
   const [mnemonicCard, setMnemonicCard] = useState(null);
+
+  // On-demand compact focus timer (persists across tabs, only shown after user starts a slot)
+  const [timerTask, setTimerTask] = useState(null);
+  const [timerSecondsLeft, setTimerSecondsLeft] = useState(0);
+  const [timerTotalSeconds, setTimerTotalSeconds] = useState(0);
+  const [timerRunning, setTimerRunning] = useState(false);
+  const timerEndTimeRef = useRef(null);
+
+  const settleActiveFocusTimer = useCallback(
+    (task) => {
+      if (!task) return;
+      setTimerRunning(false);
+      timerEndTimeRef.current = null;
+      playGentleChime('complete');
+      store.settleTimerTask(task);
+      setTimerTask(null);
+      setTimerSecondsLeft(0);
+      setTimerTotalSeconds(0);
+      setQuizContext({
+        title: `${task.slot} · ${task.title}`,
+        subtitle: '专注计时完成！要不要做 5 道课后巩固题强化记忆？',
+        lang: task.lang,
+        stageId: task.stageId || '',
+        geminiPrompt: task.geminiPrompt,
+      });
+    },
+    [store]
+  );
+
+  // Countdown tick loop using real wall-clock deadline so mobile backgrounding stays accurate
+  useEffect(() => {
+    if (!timerRunning || !timerTask) return;
+    if (!timerEndTimeRef.current) {
+      timerEndTimeRef.current = Date.now() + (timerTask.minutes || 25) * 60 * 1000;
+    }
+
+    const interval = setInterval(() => {
+      if (!timerEndTimeRef.current) return;
+      const remaining = Math.ceil((timerEndTimeRef.current - Date.now()) / 1000);
+      if (remaining <= 0) {
+        clearInterval(interval);
+        settleActiveFocusTimer(timerTask);
+      } else {
+        setTimerSecondsLeft(remaining);
+      }
+    }, 500);
+
+    return () => clearInterval(interval);
+  }, [timerRunning, timerTask, settleActiveFocusTimer]);
+
+  const handleStartFocusTimer = useCallback(
+    (task) => {
+      if (!task) return;
+      // Clicking the same active task toggles pause/resume
+      if (timerTask?.id === task.id) {
+        if (timerRunning) {
+          timerEndTimeRef.current = null;
+          setTimerRunning(false);
+          store.addToast(`已暂停「${task.slot}」专注计时`, 'info', 1800);
+        } else {
+          const baseSec = timerSecondsLeft > 0 ? timerSecondsLeft : (task.minutes || 25) * 60;
+          setTimerSecondsLeft(baseSec);
+          timerEndTimeRef.current = Date.now() + baseSec * 1000;
+          setTimerRunning(true);
+        }
+        return;
+      }
+
+      const dur = (task.minutes || 25) * 60;
+      setTimerTask(task);
+      setTimerTotalSeconds(dur);
+      setTimerSecondsLeft(dur);
+      timerEndTimeRef.current = Date.now() + dur * 1000;
+      setTimerRunning(true);
+      store.addToast(`已开启「${task.slot} · ${task.minutes}m」专注计时`, 'info', 2200);
+    },
+    [timerTask, timerRunning, timerSecondsLeft, store]
+  );
+
+  const handleToggleMiniTimer = useCallback(() => {
+    if (!timerTask) return;
+    if (timerRunning) {
+      timerEndTimeRef.current = null;
+      setTimerRunning(false);
+    } else {
+      const baseSec = timerSecondsLeft > 0 ? timerSecondsLeft : timerTotalSeconds || (timerTask.minutes || 25) * 60;
+      setTimerSecondsLeft(baseSec);
+      timerEndTimeRef.current = Date.now() + baseSec * 1000;
+      setTimerRunning(true);
+    }
+  }, [timerTask, timerRunning, timerSecondsLeft, timerTotalSeconds]);
+
+  const handleResetMiniTimer = useCallback(() => {
+    if (!timerTask) return;
+    const dur = (timerTask.minutes || 25) * 60;
+    timerEndTimeRef.current = null;
+    setTimerRunning(false);
+    setTimerTotalSeconds(dur);
+    setTimerSecondsLeft(dur);
+  }, [timerTask]);
+
+  const handleAddFiveMinutes = useCallback(() => {
+    if (!timerTask) return;
+    const extra = 5 * 60;
+    setTimerSecondsLeft((prev) => prev + extra);
+    setTimerTotalSeconds((prev) => prev + extra);
+    if (timerRunning && timerEndTimeRef.current) {
+      timerEndTimeRef.current += extra * 1000;
+    }
+    store.addToast('已为当前专注时段延长 5 分钟', 'info', 1800);
+  }, [timerTask, timerRunning, store]);
+
+  const handleCloseMiniTimer = useCallback(() => {
+    timerEndTimeRef.current = null;
+    setTimerRunning(false);
+    setTimerTask(null);
+    setTimerSecondsLeft(0);
+    setTimerTotalSeconds(0);
+  }, []);
 
   const openImportPreview = useCallback((payload, sourceLabel = '同步数据') => {
     setPendingImport({ open: true, payload, sourceLabel });
@@ -179,7 +293,7 @@ export default function App() {
     } else if (target === 'sync') {
       setActiveTab('sync');
     }
-    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
 
   const handleConfirmImport = (mode) => {
@@ -191,41 +305,8 @@ export default function App() {
 
   const pendingMistakesCount = store.state.mistakes.filter((m) => m.status === 'pending').length;
 
-  const hasOpenModal =
-    pendingImport.open ||
-    Boolean(quizContext) ||
-    Boolean(mnemonicCard) ||
-    scannerOpen ||
-    Boolean(pendingGhConfig);
-
-  const mainRef = useRef(null);
-
-  const { indicator, enterAnim } = useSwipeNavigation({
-    containerRef: mainRef,
-    tabs: NAV_ITEMS,
-    activeTab,
-    disabled: hasOpenModal,
-    canSwipeBackSubpage: activeTab === 'sync' && Boolean(settingsSection),
-    onSwipeBackSubpage: () => {
-      setSettingsSection(null);
-      window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
-    },
-    onSelectTab: (nextTab) => {
-      setActiveTab(nextTab);
-      setSettingsSection(null);
-      window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
-    },
-  });
-
-  const enterAnimClass =
-    enterAnim.direction === 'from-right'
-      ? 'animate-tab-from-right'
-      : enterAnim.direction === 'from-left'
-      ? 'animate-tab-from-left'
-      : '';
-
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col overflow-x-clip">
+    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col">
       <Header
         activeTab={activeTab}
         onTabChange={(tab) => {
@@ -245,10 +326,10 @@ export default function App() {
       />
 
       <main
-        ref={mainRef}
-        className="flex-1 max-w-6xl w-full mx-auto px-3.5 sm:px-4 pt-[max(0.75rem,env(safe-area-inset-top))] md:pt-4 pb-24 md:pb-10"
+        className={`flex-1 max-w-6xl w-full mx-auto px-3.5 sm:px-4 pt-[max(0.75rem,env(safe-area-inset-top))] md:pt-4 ${
+          timerTask ? 'pb-36 md:pb-24' : 'pb-24 md:pb-10'
+        } space-y-5`}
       >
-        <div key={enterAnim.seq} className={`space-y-5 ${enterAnimClass}`}>
         {/* Top Full-Width Check-in Calendar Strip (shown on Today & Roadmap; hidden on Flashcards, Mistakes & Settings) */}
         {activeTab !== 'sync' && activeTab !== 'flashcards' && activeTab !== 'mistakes' && (
           <GoalDashboard
@@ -266,7 +347,9 @@ export default function App() {
             state={store.state}
             metrics={store.metrics}
             onToggleTask={store.toggleTaskCheckIn}
-            onSettleTimerTask={store.settleTimerTask}
+            activeTimerTaskId={timerTask?.id || null}
+            isTimerRunning={timerRunning}
+            onStartFocusTimer={handleStartFocusTimer}
             onAddTaskResource={store.addTaskResource}
             onRemoveTaskResource={store.removeTaskResource}
             onNavigateInternal={handleNavigateInternal}
@@ -324,7 +407,6 @@ export default function App() {
             theme={store.state.settings.theme}
             onToggleTheme={store.toggleTheme}
             initialSection={settingsSection}
-            onSectionChange={setSettingsSection}
             onOpenScanner={() => setScannerOpen(true)}
             onUpdateDifficultyLevels={store.updateDifficultyLevels}
             onUpdateReminderItem={store.updateReminderItem}
@@ -333,27 +415,14 @@ export default function App() {
             addToast={store.addToast}
           />
         )}
-        </div>
       </main>
-
-      {/* Viewport-Fixed Mobile Swipe Edge Indicator Pill (outside transformed main) */}
-      {indicator.label && (
-        <div
-          aria-hidden="true"
-          className={`md:hidden fixed top-1/2 -translate-y-1/2 z-40 pointer-events-none px-3.5 py-1.5 rounded-full bg-slate-900/85 dark:bg-white/90 text-white dark:text-slate-900 text-xs font-semibold shadow-lg backdrop-blur-sm ${
-            indicator.direction === 'prev' ? 'left-3' : 'right-3'
-          }`}
-        >
-          {indicator.direction === 'prev' ? `← ${indicator.label}` : `${indicator.label} →`}
-        </div>
-      )}
 
       <MobileNav
         activeTab={activeTab}
         onTabChange={(tab) => {
           setActiveTab(tab);
           setSettingsSection(null);
-          window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+          window.scrollTo({ top: 0, behavior: 'smooth' });
         }}
         dueCount={srs.stats.dueCount}
         pendingMistakesCount={pendingMistakesCount}
@@ -363,10 +432,23 @@ export default function App() {
         metrics={store.metrics}
         dayMode={dayMode}
         activeTab={activeTab}
+        hasActiveTimer={Boolean(timerTask)}
         onJumpToday={() => {
           setActiveTab('today');
-          window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+          window.scrollTo({ top: 0, behavior: 'smooth' });
         }}
+      />
+
+      <MiniFocusTimerBar
+        task={timerTask}
+        secondsLeft={timerSecondsLeft}
+        totalSeconds={timerTotalSeconds}
+        isRunning={timerRunning}
+        onToggleRun={handleToggleMiniTimer}
+        onReset={handleResetMiniTimer}
+        onAddFiveMinutes={handleAddFiveMinutes}
+        onSettleNow={() => settleActiveFocusTimer(timerTask)}
+        onClose={handleCloseMiniTimer}
       />
 
       <ToastContainer toasts={store.toasts} onDismiss={store.dismissToast} />

@@ -1,8 +1,7 @@
-import React, { useState, useMemo, useRef } from 'react';
+import React, { useState, useMemo } from 'react';
 import { Briefcase, Coffee, Video, BookOpenCheck, CheckCircle2, Compass, ChevronRight } from 'lucide-react';
 import { getAdaptedTasks, getActiveRoadmapStages } from '../../utils/stagePlanner';
 import { TaskCard } from './TaskCard';
-import { FocusTimerPanel } from './FocusTimerPanel';
 import { VideoDrawer } from './VideoDrawer';
 import { KanaChartModal } from './KanaChartModal';
 
@@ -12,7 +11,9 @@ export function TodayView({
   state,
   metrics,
   onToggleTask,
-  onSettleTimerTask,
+  activeTimerTaskId,
+  isTimerRunning,
+  onStartFocusTimer,
   onAddTaskResource,
   onRemoveTaskResource,
   onNavigateInternal,
@@ -31,7 +32,6 @@ export function TodayView({
   );
   const todayCheckIns = state.checkIns?.[metrics.todayKey]?.tasks || {};
 
-  const [selectedTaskId, setSelectedTaskId] = useState(tasks[0]?.id || 'wk-morning');
   const [kanaChartOpen, setKanaChartOpen] = useState(false);
   const [videoDrawerState, setVideoDrawerState] = useState({
     open: false,
@@ -39,20 +39,15 @@ export function TodayView({
     lang: 'jp',
     taskId: 'wk-evening-jp',
   });
-  const timerSectionRef = useRef(null);
 
   const activeTask = useMemo(() => {
-    return tasks.find((t) => t.id === selectedTaskId) || tasks[0];
-  }, [tasks, selectedTaskId]);
+    return tasks.find((t) => t.id === activeTimerTaskId) || tasks[0];
+  }, [tasks, activeTimerTaskId]);
 
   const completedCount = tasks.filter((t) => todayCheckIns[t.id]?.done).length;
 
   const handleStartTimer = (task) => {
-    setSelectedTaskId(task.id);
-    if (window.innerWidth < 1024 && timerSectionRef.current) {
-      timerSectionRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }
-    addToast(`已将专注计时器切换至「${task.slot} · ${task.title}」`, 'info', 2200);
+    onStartFocusTimer?.(task);
   };
 
   const handleToggleTaskWithQuiz = (task) => {
@@ -67,17 +62,6 @@ export function TodayView({
         geminiPrompt: task.geminiPrompt,
       });
     }
-  };
-
-  const handleSettleTimerWithQuiz = (task) => {
-    onSettleTimerTask(task);
-    onTriggerPostStudyQuiz?.({
-      title: `${task.slot} · ${task.title}`,
-      subtitle: `专注计时完成！要不要做 5 道课后巩固题强化记忆？`,
-      lang: task.lang,
-      stageId: task.stageId || '',
-      geminiPrompt: task.geminiPrompt,
-    });
   };
 
   const handleOpenVideo = (resource, lang, taskId) => {
@@ -181,23 +165,25 @@ export function TodayView({
         </div>
       )}
 
-      {/* Desktop 2-column layout / Mobile stacked */}
+      {/* Desktop 2-column layout / Mobile stacked (clean without bulky FocusTimerPanel) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
         {/* Left: Schedule Task Cards */}
-        <div className="lg:col-span-7 space-y-3.5">
+        <div className="lg:col-span-8 space-y-3.5">
           {tasks.map((task) => {
             const customResources = (state.taskResources?.[task.id]?.items || []).filter(
               (r) => !r.builtIn
             );
             const resources = [...(task.resources || []), ...customResources];
             const isDone = Boolean(todayCheckIns[task.id]?.done);
+            const isActiveTimer = activeTimerTaskId === task.id;
             return (
               <TaskCard
                 key={task.id}
                 task={task}
                 resources={resources}
                 isDone={isDone}
-                isActiveTimer={activeTask?.id === task.id}
+                isActiveTimer={isActiveTimer}
+                isTimerRunning={isActiveTimer && isTimerRunning}
                 onToggleDone={handleToggleTaskWithQuiz}
                 onStartTimer={handleStartTimer}
                 onOpenVideo={(res, lang) => handleOpenVideo(res, lang, task.id)}
@@ -209,15 +195,8 @@ export function TodayView({
           })}
         </div>
 
-        {/* Right: Sticky Focus Timer + Video Drawer Launcher & Gemini Coach */}
-        <div ref={timerSectionRef} className="lg:col-span-5 space-y-3.5 lg:sticky lg:top-20">
-          <FocusTimerPanel
-            activeTask={activeTask}
-            onSettleTask={handleSettleTimerWithQuiz}
-            isTaskDone={Boolean(activeTask && todayCheckIns[activeTask.id]?.done)}
-            addToast={addToast}
-          />
-
+        {/* Right: Sticky Video Drawer Launcher & Consolidation Quiz */}
+        <div className="lg:col-span-4 space-y-3.5 lg:sticky lg:top-20">
           {/* Quick In-App Video & Consolidation Quiz Card */}
           <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-4 shadow-sm space-y-3">
             <div className="flex items-center justify-between">

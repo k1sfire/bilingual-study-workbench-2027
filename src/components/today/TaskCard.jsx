@@ -17,6 +17,7 @@ export function TaskCard({
   resources,
   isDone,
   isActiveTimer,
+  isTimerRunning = false,
   onToggleDone,
   onStartTimer,
   onOpenVideo,
@@ -203,8 +204,14 @@ export function TaskCard({
                 : 'bg-rose-50 dark:bg-rose-950/60 text-jp dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-900/60'
             }`}
           >
-            <Timer className="w-4 h-4" />
-            <span>{isActiveTimer ? '当前计时时段' : `启动 ${task.minutes}m 专注计时`}</span>
+            <Timer className={`w-4 h-4 ${isTimerRunning ? 'animate-pulse' : ''}`} />
+            <span>
+              {isActiveTimer
+                ? isTimerRunning
+                  ? '计时进行中（点击暂停）'
+                  : '计时已暂停（点击继续）'
+                : `启动 ${task.minutes}m 专注计时`}
+            </span>
           </button>
         </div>
       </div>
