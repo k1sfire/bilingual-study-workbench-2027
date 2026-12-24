@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#E11D48"/>
+      <stop offset="65%" stop-color="#BE123C"/>
+      <stop offset="100%" stop-color="#2563EB"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <circle cx="190" cy="215" r="88" fill="#FFFFFF" fill-opacity="0.18"/>
+  <circle cx="332" cy="295" r="76" fill="#2563EB" fill-opacity="0.55"/>
+  <text x="148" y="252" font-family="sans-serif" font-weight="800" font-size="132" fill="#FFFFFF">日</text>
+  <text x="275" y="346" font-family="sans-serif" font-weight="800" font-size="112" fill="#E0F2FE">FR</text>
+  <rect x="136" y="392" width="240" height="44" rx="22" fill="#0F172A" fill-opacity="0.45"/>
+  <text x="256" y="422" text-anchor="middle" font-family="sans-serif" font-weight="700" font-size="26" fill="#FFFFFF" letter-spacing="3">2027 N2 · B1</text>
+</svg>

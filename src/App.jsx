@@ -1,0 +1,205 @@
+import React, { useState, useEffect, useCallback } from 'react';
+import { useStudyStore } from './hooks/useStudyStore';
+import { useSRS } from './hooks/useSRS';
+import { useReminder } from './hooks/useReminder';
+import { useCloudSync } from './hooks/useCloudSync';
+import { decodeCompactSyncCode } from './utils/mergeData';
+import { Header } from './components/layout/Header';
+import { MobileNav } from './components/layout/MobileNav';
+import { GoalDashboard } from './components/layout/GoalDashboard';
+import { ToastContainer } from './components/common/ToastContainer';
+import { TodayView } from './components/today/TodayView';
+import { FlashcardsView } from './components/flashcards/FlashcardsView';
+import { RoadmapView } from './components/roadmap/RoadmapView';
+import { MistakesView } from './components/mistakes/MistakesView';
+import { SyncReminderView } from './components/sync/SyncReminderView';
+import { SyncImportModal } from './components/sync/SyncImportModal';
+
+export default function App() {
+  const store = useStudyStore();
+  const srs = useSRS(store.state.flashcards, store.setFlashcards, store.addToast);
+  const reminder = useReminder(store.state.reminderSettings, store.addToast);
+  const cloudSync = useCloudSync({
+    state: store.state,
+    localMutationCount: store.localMutationCount,
+    applyRemoteState: store.applyRemoteState,
+    addToast: store.addToast,
+  });
+
+  const [activeTab, setActiveTab] = useState('today');
+  const [dayMode, setDayMode] = useState(() => (new Date().getDay() === 0 ? 'sunday' : 'weekday'));
+  const [flashcardPreset, setFlashcardPreset] = useState({ lang: 'all', mode: 'due' });
+
+  // Pending import modal state (shared by #sync URL, paste sync code, and JSON file)
+  const [pendingImport, setPendingImport] = useState({
+    open: false,
+    payload: null,
+    sourceLabel: '同步数据',
+  });
+
+  const openImportPreview = useCallback((payload, sourceLabel = '同步数据') => {
+    setPendingImport({ open: true, payload, sourceLabel });
+  }, []);
+
+  // Detect #sync=<compressed> in URL hash (e.g. from mobile QR scan)
+  useEffect(() => {
+    const inspectHash = () => {
+      const hash = window.location.hash || '';
+      if (!hash.startsWith('#sync=')) return;
+      const code = hash.slice(6).trim();
+      // Clean URL hash so reload doesn't re-prompt
+      try {
+        window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      } catch {
+        // ignore
+      }
+      if (!code) return;
+      try {
+        const parsed = decodeCompactSyncCode(code);
+        if (!parsed) throw new Error('Invalid payload');
+        openImportPreview(parsed, '扫码直达同步数据');
+      } catch {
+        store.addToast('扫码同步链接解析失败，数据可能被截断，请重试或改用粘贴同步码。', 'error');
+      }
+    };
+
+    inspectHash();
+    window.addEventListener('hashchange', inspectHash);
+    return () => window.removeEventListener('hashchange', inspectHash);
+  }, [openImportPreview, store]);
+
+  const handleNavigateInternal = useCallback((target) => {
+    if (target === 'flashcards') {
+      setFlashcardPreset({ lang: 'jp', mode: 'due' });
+      setActiveTab('flashcards');
+    } else if (target === 'flashcards-fr') {
+      setFlashcardPreset({ lang: 'fr', mode: 'due' });
+      setActiveTab('flashcards');
+    } else if (target === 'flashcards-leech') {
+      setFlashcardPreset({ lang: 'all', mode: 'leech' });
+      setActiveTab('flashcards');
+    } else if (target === 'mistakes') {
+      setActiveTab('mistakes');
+    } else if (target === 'roadmap') {
+      setActiveTab('roadmap');
+    } else if (target === 'sync') {
+      setActiveTab('sync');
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
+  const handleConfirmImport = (mode) => {
+    if (pendingImport.payload) {
+      store.applyRemoteState(pendingImport.payload, mode);
+    }
+    setPendingImport({ open: false, payload: null, sourceLabel: '同步数据' });
+  };
+
+  const pendingMistakesCount = store.state.mistakes.filter((m) => m.status === 'pending').length;
+
+  return (
+    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col">
+      <Header
+        activeTab={activeTab}
+        onTabChange={setActiveTab}
+        theme={store.state.settings.theme}
+        onToggleTheme={store.toggleTheme}
+        cloudSync={cloudSync}
+        dueCount={srs.stats.dueCount}
+        pendingMistakesCount={pendingMistakesCount}
+      />
+
+      <main className="flex-1 max-w-6xl w-full mx-auto px-3.5 sm:px-4 pt-4 pb-24 md:pb-10 space-y-5">
+        {/* Module 1: Top Goal Dashboard & Check-in Calendar */}
+        <GoalDashboard
+          settings={store.state.settings}
+          metrics={store.metrics}
+          dailyLogs={store.state.dailyLogs}
+          onUpdateDailyLog={store.updateDailyLog}
+          dayMode={dayMode}
+        />
+
+        {/* Active Tab View */}
+        {activeTab === 'today' && (
+          <TodayView
+            dayMode={dayMode}
+            onDayModeChange={setDayMode}
+            state={store.state}
+            metrics={store.metrics}
+            onToggleTask={store.toggleTaskCheckIn}
+            onSettleTimerTask={store.settleTimerTask}
+            onAddTaskResource={store.addTaskResource}
+            onRemoveTaskResource={store.removeTaskResource}
+            onNavigateInternal={handleNavigateInternal}
+            onAddMistake={store.addMistake}
+            onAddCard={srs.addCard}
+            addToast={store.addToast}
+          />
+        )}
+
+        {activeTab === 'flashcards' && (
+          <FlashcardsView
+            flashcards={store.state.flashcards}
+            srs={srs}
+            initialLangFilter={flashcardPreset.lang}
+            initialDeckMode={flashcardPreset.mode}
+            addToast={store.addToast}
+          />
+        )}
+
+        {activeTab === 'roadmap' && (
+          <RoadmapView
+            dailyLogs={store.state.dailyLogs}
+            roadmap={store.state.roadmap}
+            onToggleItem={store.toggleRoadmapItem}
+            onAddItem={store.addRoadmapItem}
+            onDeleteItem={store.deleteRoadmapItem}
+          />
+        )}
+
+        {activeTab === 'mistakes' && (
+          <MistakesView
+            mistakes={store.state.mistakes}
+            onAddMistake={store.addMistake}
+            onUpdateMistake={store.updateMistake}
+            onDeleteMistake={store.deleteMistake}
+            onConvertToCard={store.convertMistakeToCard}
+            addToast={store.addToast}
+          />
+        )}
+
+        {activeTab === 'sync' && (
+          <SyncReminderView
+            state={store.state}
+            reminder={reminder}
+            cloudSync={cloudSync}
+            onUpdateReminderItem={store.updateReminderItem}
+            onUpdateWebhookUrl={store.updateWebhookUrl}
+            onPreviewImport={openImportPreview}
+            addToast={store.addToast}
+          />
+        )}
+      </main>
+
+      <MobileNav
+        activeTab={activeTab}
+        onTabChange={(tab) => {
+          setActiveTab(tab);
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
+        dueCount={srs.stats.dueCount}
+        pendingMistakesCount={pendingMistakesCount}
+      />
+
+      <ToastContainer toasts={store.toasts} onDismiss={store.dismissToast} />
+
+      <SyncImportModal
+        open={pendingImport.open}
+        onClose={() => setPendingImport({ open: false, payload: null, sourceLabel: '同步数据' })}
+        payload={pendingImport.payload}
+        sourceLabel={pendingImport.sourceLabel}
+        onConfirm={handleConfirmImport}
+      />
+    </div>
+  );
+}

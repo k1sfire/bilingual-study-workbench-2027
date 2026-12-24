@@ -1,0 +1,276 @@
+import { useMemo, useCallback } from 'react';
+import { generateId } from '../utils/storage';
+
+const DAY_MS = 86400000;
+const MINUTE_MS = 60000;
+
+/**
+ * Compute next SM-2 scheduling state for a card given rating:
+ * 'again' | 'hard' | 'good' | 'easy'
+ */
+export function calculateSM2(card, rating, now = Date.now()) {
+  let interval = Number(card.interval) || 0;
+  let repetitions = Number(card.repetitions) || 0;
+  let easeFactor = Number(card.easeFactor) || 2.5;
+  let lapses = Number(card.lapses) || 0;
+  let isLeech = Boolean(card.isLeech);
+  let nextReviewAt = now;
+
+  if (rating === 'again') {
+    repetitions = 0;
+    interval = 0;
+    lapses += 1;
+    if (lapses >= 3) {
+      isLeech = true;
+    }
+    easeFactor = Math.max(1.3, Number((easeFactor - 0.2).toFixed(2)));
+    // Reappear after 1 minute
+    nextReviewAt = now + MINUTE_MS;
+  } else if (rating === 'hard') {
+    if (repetitions === 0) {
+      interval = 1;
+    } else {
+      interval = Math.max(1, Math.round(interval * 1.2));
+    }
+    repetitions += 1;
+    easeFactor = Math.max(1.3, Number((easeFactor - 0.15).toFixed(2)));
+    nextReviewAt = now + interval * DAY_MS;
+  } else if (rating === 'good') {
+    if (repetitions === 0) {
+      interval = 1;
+    } else if (repetitions === 1) {
+      interval = 6;
+    } else {
+      interval = Math.max(1, Math.round(interval * easeFactor));
+    }
+    repetitions += 1;
+    nextReviewAt = now + interval * DAY_MS;
+  } else if (rating === 'easy') {
+    if (repetitions === 0) {
+      interval = 4;
+    } else {
+      interval = Math.max(2, Math.round(interval * easeFactor * 1.3));
+    }
+    repetitions += 1;
+    easeFactor = Number((easeFactor + 0.15).toFixed(2));
+    nextReviewAt = now + interval * DAY_MS;
+  }
+
+  return {
+    ...card,
+    interval,
+    repetitions,
+    easeFactor,
+    lapses,
+    isLeech,
+    nextReviewAt,
+    updatedAt: now,
+  };
+}
+
+export function previewRatingInterval(card, rating) {
+  if (rating === 'again') return '1 分钟后';
+  const simulated = calculateSM2(card, rating, Date.now());
+  return `${simulated.interval} 天后`;
+}
+
+/**
+ * Parse batch-pasted text (Tab or Comma separated: front, reading, back, example)
+ */
+export function parseBatchCards(rawText, lang = 'jp') {
+  const lines = String(rawText || '')
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l && !l.startsWith('#'));
+
+  const parsed = [];
+  lines.forEach((line) => {
+    const delimiter = line.includes('\t') ? '\t' : ',';
+    const cols = line.split(delimiter).map((c) => c.trim());
+    if (cols.length < 2) return;
+    const front = cols[0];
+    if (!front) return;
+    // Support 2-col (front, back), 3-col (front, reading, back), 4+ col (front, reading, back, example, exampleZh)
+    let reading = '';
+    let back = '';
+    let example = '';
+    let exampleZh = '';
+
+    if (cols.length === 2) {
+      back = cols[1];
+    } else if (cols.length === 3) {
+      reading = cols[1];
+      back = cols[2];
+    } else {
+      reading = cols[1];
+      back = cols[2];
+      example = cols[3] || '';
+      exampleZh = cols[4] || '';
+    }
+
+    parsed.push({
+      front,
+      reading,
+      back,
+      example,
+      exampleZh,
+      lang,
+    });
+  });
+
+  return parsed;
+}
+
+export function useSRS(flashcards, setFlashcards, addToast) {
+  const stats = useMemo(() => {
+    const now = Date.now();
+    let dueCount = 0;
+    let newCount = 0;
+    let leechCount = 0;
+    let jpCount = 0;
+    let frCount = 0;
+
+    flashcards.forEach((c) => {
+      if (c.lang === 'jp') jpCount += 1;
+      if (c.lang === 'fr') frCount += 1;
+      if (c.isLeech || (c.lapses || 0) >= 3) leechCount += 1;
+      if ((c.repetitions || 0) === 0 && (!c.nextReviewAt || c.nextReviewAt === 0)) {
+        newCount += 1;
+        dueCount += 1;
+      } else if (c.nextReviewAt <= now) {
+        dueCount += 1;
+      }
+    });
+
+    return {
+      total: flashcards.length,
+      dueCount,
+      newCount,
+      leechCount,
+      jpCount,
+      frCount,
+    };
+  }, [flashcards]);
+
+  const getFilteredQueue = useCallback(
+    (langFilter = 'all', deckMode = 'due', nowTs = Date.now()) => {
+      return flashcards
+        .filter((c) => {
+          if (langFilter !== 'all' && c.lang !== langFilter) return false;
+          if (deckMode === 'new') {
+            return (c.repetitions || 0) === 0 && (!c.nextReviewAt || c.nextReviewAt === 0);
+          }
+          if (deckMode === 'leech') {
+            return Boolean(c.isLeech) || (c.lapses || 0) >= 3;
+          }
+          // 'due': cards due now (including newly unreviewed cards)
+          return !c.nextReviewAt || c.nextReviewAt <= nowTs;
+        })
+        .sort((a, b) => {
+          // Prioritize leeches and overdue/relearning cards
+          const aDue = a.nextReviewAt || 0;
+          const bDue = b.nextReviewAt || 0;
+          if (aDue !== bDue) return aDue - bDue;
+          return (b.lapses || 0) - (a.lapses || 0);
+        });
+    },
+    [flashcards]
+  );
+
+  const reviewCard = useCallback(
+    (cardId, rating) => {
+      const now = Date.now();
+      let becameLeech = false;
+
+      setFlashcards((prev) =>
+        prev.map((c) => {
+          if (c.id !== cardId) return c;
+          const updated = calculateSM2(c, rating, now);
+          if (!c.isLeech && updated.isLeech) {
+            becameLeech = true;
+          }
+          return updated;
+        })
+      );
+
+      if (becameLeech && addToast) {
+        addToast('该词条累计忘记达 3 次，已自动标记为「顽固词」并加入专项攻克队列！', 'warning', 4500);
+      }
+    },
+    [setFlashcards, addToast]
+  );
+
+  const addCard = useCallback(
+    (cardInput) => {
+      const now = Date.now();
+      const newCard = {
+        id: generateId('card'),
+        lang: cardInput.lang || 'jp',
+        front: cardInput.front.trim(),
+        reading: (cardInput.reading || '').trim(),
+        pos: (cardInput.pos || '自定义词条').trim(),
+        back: cardInput.back.trim(),
+        example: (cardInput.example || '').trim(),
+        exampleZh: (cardInput.exampleZh || '').trim(),
+        tip: (cardInput.tip || '').trim(),
+        interval: 0,
+        repetitions: 0,
+        easeFactor: 2.5,
+        lapses: 0,
+        isLeech: false,
+        nextReviewAt: 0,
+        updatedAt: now,
+      };
+      setFlashcards((prev) => [newCard, ...prev]);
+      if (addToast) addToast(`已添加新词卡「${newCard.front}」`, 'success');
+      return newCard;
+    },
+    [setFlashcards, addToast]
+  );
+
+  const importBatchCards = useCallback(
+    (parsedRows) => {
+      if (!parsedRows || parsedRows.length === 0) return 0;
+      const now = Date.now();
+      const newCards = parsedRows.map((row, idx) => ({
+        id: generateId(`imp${idx}`),
+        lang: row.lang || 'jp',
+        front: row.front,
+        reading: row.reading || '',
+        pos: '批量导入',
+        back: row.back,
+        example: row.example || '',
+        exampleZh: row.exampleZh || '',
+        tip: '',
+        interval: 0,
+        repetitions: 0,
+        easeFactor: 2.5,
+        lapses: 0,
+        isLeech: false,
+        nextReviewAt: 0,
+        updatedAt: now + idx,
+      }));
+      setFlashcards((prev) => [...newCards, ...prev]);
+      if (addToast) addToast(`成功批量导入 ${newCards.length} 张 SRS 词卡！`, 'success');
+      return newCards.length;
+    },
+    [setFlashcards, addToast]
+  );
+
+  const deleteCard = useCallback(
+    (cardId) => {
+      setFlashcards((prev) => prev.filter((c) => c.id !== cardId));
+      if (addToast) addToast('已删除该词卡', 'info');
+    },
+    [setFlashcards, addToast]
+  );
+
+  return {
+    stats,
+    getFilteredQueue,
+    reviewCard,
+    addCard,
+    importBatchCards,
+    deleteCard,
+  };
+}
