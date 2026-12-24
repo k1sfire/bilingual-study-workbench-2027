@@ -14,18 +14,20 @@ export function calculateSM2(card, rating, now = Date.now()) {
   let easeFactor = Number(card.easeFactor) || 2.5;
   let lapses = Number(card.lapses) || 0;
   let isLeech = Boolean(card.isLeech);
+  let showExtraUsage = Boolean(card.showExtraUsage);
   let nextReviewAt = now;
 
   if (rating === 'again') {
+    // Relearn: unlock more example sentences & reappear after a few cards in this session
     repetitions = 0;
     interval = 0;
     lapses += 1;
+    showExtraUsage = true;
     if (lapses >= 3) {
       isLeech = true;
     }
     easeFactor = Math.max(1.3, Number((easeFactor - 0.2).toFixed(2)));
-    // Reappear after 1 minute
-    nextReviewAt = now + MINUTE_MS;
+    nextReviewAt = now;
   } else if (rating === 'hard') {
     if (repetitions === 0) {
       interval = 1;
@@ -33,25 +35,30 @@ export function calculateSM2(card, rating, now = Date.now()) {
       interval = Math.max(1, Math.round(interval * 1.2));
     }
     repetitions += 1;
+    showExtraUsage = false;
     easeFactor = Math.max(1.3, Number((easeFactor - 0.15).toFixed(2)));
     nextReviewAt = now + interval * DAY_MS;
   } else if (rating === 'good') {
+    // Option 2: 1 天后复习 (starts at 1 day, then grows via SM-2)
     if (repetitions === 0) {
       interval = 1;
     } else if (repetitions === 1) {
-      interval = 6;
+      interval = 3;
     } else {
-      interval = Math.max(1, Math.round(interval * easeFactor));
+      interval = Math.max(2, Math.round(interval * easeFactor));
     }
     repetitions += 1;
+    showExtraUsage = false;
     nextReviewAt = now + interval * DAY_MS;
   } else if (rating === 'easy') {
+    // Option 3: 4 天后复习 (starts at 4 days, then grows faster via SM-2)
     if (repetitions === 0) {
       interval = 4;
     } else {
-      interval = Math.max(2, Math.round(interval * easeFactor * 1.3));
+      interval = Math.max(4, Math.round(interval * easeFactor * 1.3));
     }
     repetitions += 1;
+    showExtraUsage = false;
     easeFactor = Number((easeFactor + 0.15).toFixed(2));
     nextReviewAt = now + interval * DAY_MS;
   }
@@ -63,15 +70,16 @@ export function calculateSM2(card, rating, now = Date.now()) {
     easeFactor,
     lapses,
     isLeech,
+    showExtraUsage,
     nextReviewAt,
     updatedAt: now,
   };
 }
 
 export function previewRatingInterval(card, rating) {
-  if (rating === 'again') return '1 分钟后';
+  if (rating === 'again') return '数词后重现';
   const simulated = calculateSM2(card, rating, Date.now());
-  return `${simulated.interval} 天后`;
+  return `${simulated.interval} 天后复习`;
 }
 
 /**
@@ -148,8 +156,11 @@ export function useSRS(flashcards, setFlashcards, addToast) {
     flashcards.forEach((c) => {
       if (c.lang === 'jp') jpCount += 1;
       if (c.lang === 'fr') frCount += 1;
+      if (c.reported) {
+        reportedCount += 1;
+        return; // Reported cards are removed from active study queues until fixed
+      }
       if (c.isLeech || (c.lapses || 0) >= 3) leechCount += 1;
-      if (c.reported) reportedCount += 1;
       if ((c.repetitions || 0) === 0 && (!c.nextReviewAt || c.nextReviewAt === 0)) {
         newCount += 1;
         dueCount += 1;
@@ -174,14 +185,16 @@ export function useSRS(flashcards, setFlashcards, addToast) {
       return flashcards
         .filter((c) => {
           if (langFilter !== 'all' && c.lang !== langFilter) return false;
+          if (deckMode === 'reported') {
+            return Boolean(c.reported);
+          }
+          // Skip reported cards immediately from active review / new / leech queues
+          if (c.reported) return false;
           if (deckMode === 'new') {
             return (c.repetitions || 0) === 0 && (!c.nextReviewAt || c.nextReviewAt === 0);
           }
           if (deckMode === 'leech') {
             return Boolean(c.isLeech) || (c.lapses || 0) >= 3;
-          }
-          if (deckMode === 'reported') {
-            return Boolean(c.reported);
           }
           // 'due': cards due now (including newly unreviewed cards)
           return !c.nextReviewAt || c.nextReviewAt <= nowTs;

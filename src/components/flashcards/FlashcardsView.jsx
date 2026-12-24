@@ -21,6 +21,9 @@ export function FlashcardsView({
   const [reportingCard, setReportingCard] = useState(null);
   const [nowTs, setNowTs] = useState(() => Date.now());
   const [sessionReviewed, setSessionReviewed] = useState(0);
+  const [sessionStep, setSessionStep] = useState(0);
+  // Map<cardId, targetStep> so Option 1 ("更多例句 · 数词后重现") deterministically reappears after ~3 other cards
+  const [reappearAtStep, setReappearAtStep] = useState({});
   const [recentWords, setRecentWords] = useState([]);
 
   useEffect(() => {
@@ -31,16 +34,33 @@ export function FlashcardsView({
     setDeckMode(initialDeckMode);
   }, [initialDeckMode]);
 
-  // Periodically refresh timestamp so "忘记 (1分钟后重现)" cards reappear automatically
   useEffect(() => {
-    const timer = setInterval(() => setNowTs(Date.now()), 15000);
+    const timer = setInterval(() => setNowTs(Date.now()), 30000);
     return () => clearInterval(timer);
   }, []);
 
-  const queue = useMemo(
-    () => srs.getFilteredQueue(langFilter, deckMode, nowTs),
-    [srs, langFilter, deckMode, nowTs]
-  );
+  const queue = useMemo(() => {
+    const base = srs.getFilteredQueue(langFilter, deckMode, nowTs);
+    if (Object.keys(reappearAtStep).length === 0) return base;
+
+    const readyRelearn = [];
+    const regular = [];
+    const waitingRelearn = [];
+
+    base.forEach((card) => {
+      const targetStep = reappearAtStep[card.id];
+      if (targetStep === undefined) {
+        regular.push(card);
+      } else if (sessionStep >= targetStep) {
+        readyRelearn.push(card);
+      } else {
+        waitingRelearn.push(card);
+      }
+    });
+
+    waitingRelearn.sort((a, b) => (reappearAtStep[a.id] || 0) - (reappearAtStep[b.id] || 0));
+    return [...readyRelearn, ...regular, ...waitingRelearn];
+  }, [srs, langFilter, deckMode, nowTs, reappearAtStep, sessionStep]);
 
   const currentCard = queue[0] || null;
 
@@ -50,11 +70,30 @@ export function FlashcardsView({
 
   const handleRate = (rating) => {
     if (!currentCard) return;
-    const isLastInQueue = queue.length === 1;
-    const nextWords = [currentCard.front, ...recentWords.filter((w) => w !== currentCard.front)].slice(0, 10);
+    const nextStep = sessionStep + 1;
+    const isLastInQueue = queue.length === 1 && rating !== 'again';
+    const nextWords = [
+      currentCard.front,
+      ...recentWords.filter((w) => w !== currentCard.front),
+    ].slice(0, 10);
     setRecentWords(nextWords);
+
+    if (rating === 'again') {
+      // Reappear after 3 other cards with extra example sentences & usage unlocked
+      setReappearAtStep((prev) => ({ ...prev, [currentCard.id]: nextStep + 3 }));
+      addToast?.(`已为「${currentCard.front}」补充更多例句用法，将在 3 个单词后重现`, 'info', 2600);
+    } else {
+      setReappearAtStep((prev) => {
+        if (!(currentCard.id in prev)) return prev;
+        const copy = { ...prev };
+        delete copy[currentCard.id];
+        return copy;
+      });
+    }
+
     srs.reviewCard(currentCard.id, rating);
     setFlipped(false);
+    setSessionStep(nextStep);
     const nextReviewed = sessionReviewed + 1;
     setSessionReviewed(nextReviewed);
     setNowTs(Date.now());
@@ -70,7 +109,7 @@ export function FlashcardsView({
     }
   };
 
-  // Keyboard shortcuts: Space to flip, 1-4 to rate when flipped
+  // Keyboard shortcuts: Space to flip, 1-3 to rate when flipped
   useEffect(() => {
     if (reportingCard) return;
     const onKeyDown = (e) => {
@@ -83,9 +122,8 @@ export function FlashcardsView({
         setFlipped((f) => !f);
       } else if (flipped) {
         if (e.key === '1') handleRate('again');
-        else if (e.key === '2') handleRate('hard');
-        else if (e.key === '3') handleRate('good');
-        else if (e.key === '4') handleRate('easy');
+        else if (e.key === '2') handleRate('good');
+        else if (e.key === '3') handleRate('easy');
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -103,82 +141,50 @@ export function FlashcardsView({
 
   return (
     <div className="max-w-2xl mx-auto space-y-4">
-      {/* Minimalist Compact Filter Strip */}
-      <div className="space-y-2">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          {/* Language Filter */}
-          <div className="inline-flex rounded-xl bg-slate-200/70 dark:bg-slate-800/90 p-0.5">
-            {[
-              { id: 'all', label: '全部' },
-              { id: 'jp', label: '日语' },
-              { id: 'fr', label: '法语' },
-            ].map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setLangFilter(item.id)}
-                className={`min-h-[36px] px-3 rounded-lg text-xs font-semibold transition-all ${
-                  langFilter === item.id
-                    ? item.id === 'jp'
-                      ? 'bg-jp text-white shadow-xs'
-                      : item.id === 'fr'
-                      ? 'bg-fr text-white shadow-xs'
-                      : 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs'
-                    : 'text-slate-500 dark:text-slate-400'
-                }`}
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
-
-          {/* Deck Mode Pills */}
-          <div className="inline-flex items-center gap-1 flex-wrap">
-            {deckModes.map((mode) => (
-              <button
-                key={mode.id}
-                type="button"
-                onClick={() => setDeckMode(mode.id)}
-                className={`min-h-[36px] px-3 rounded-xl text-xs font-semibold transition-colors ${
-                  deckMode === mode.id
-                    ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900'
-                    : 'text-slate-500 dark:text-slate-400 hover:bg-slate-200/60 dark:hover:bg-slate-800'
-                }`}
-              >
-                {mode.label}
-              </button>
-            ))}
-          </div>
+      {/* Minimalist Top Filter Strip */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        {/* Language Filter */}
+        <div className="inline-flex rounded-xl bg-slate-200/70 dark:bg-slate-800/90 p-0.5">
+          {[
+            { id: 'all', label: '全部' },
+            { id: 'jp', label: '日语' },
+            { id: 'fr', label: '法语' },
+          ].map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setLangFilter(item.id)}
+              className={`min-h-[36px] px-3 rounded-lg text-xs font-semibold transition-all ${
+                langFilter === item.id
+                  ? item.id === 'jp'
+                    ? 'bg-jp text-white shadow-xs'
+                    : item.id === 'fr'
+                    ? 'bg-fr text-white shadow-xs'
+                    : 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs'
+                  : 'text-slate-500 dark:text-slate-400'
+              }`}
+            >
+              {item.label}
+            </button>
+          ))}
         </div>
 
-        {/* Subtle small-text counters */}
-        <div className="flex flex-wrap items-center justify-between gap-2 px-0.5 text-[11px] text-slate-400 dark:text-slate-500">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono">
-            <span>待复习 {srs.stats.dueCount}</span>
-            <span>新词 {srs.stats.newCount}</span>
-            {srs.stats.leechCount > 0 && <span>顽固词 {srs.stats.leechCount}</span>}
-            {srs.stats.reportedCount > 0 && <span>已报错 {srs.stats.reportedCount}</span>}
-            <span>· 本次已刷 {sessionReviewed} / 剩余 {queue.length}</span>
-          </div>
-
-          {sessionReviewed >= 1 && onTriggerPostStudyQuiz && (
+        {/* Deck Mode Pills */}
+        <div className="inline-flex items-center gap-1 flex-wrap">
+          {deckModes.map((mode) => (
             <button
+              key={mode.id}
               type="button"
-              onClick={() =>
-                onTriggerPostStudyQuiz({
-                  title: `词卡复习自测（已刷 ${sessionReviewed} 张）`,
-                  subtitle: '检验刚刚背过的词条掌握度，答错可一键收入错题本',
-                  lang: langFilter === 'all' ? 'both' : langFilter,
-                  recentWords,
-                  geminiPrompt: `我刚刚复习了这些双语词卡：${recentWords.join('、')}。请给我出 5 道巩固选择题检验掌握情况。`,
-                })
-              }
-              className="text-[11px] font-semibold text-fr hover:underline inline-flex items-center gap-1"
+              onClick={() => setDeckMode(mode.id)}
+              className={`min-h-[36px] px-3 rounded-xl text-xs font-semibold transition-colors ${
+                deckMode === mode.id
+                  ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900'
+                  : 'text-slate-500 dark:text-slate-400 hover:bg-slate-200/60 dark:hover:bg-slate-800'
+              }`}
             >
-              <BookOpenCheck className="w-3 h-3" />
-              <span>巩固测验</span>
+              {mode.label}
             </button>
-          )}
+          ))}
         </div>
       </div>
 
@@ -197,44 +203,34 @@ export function FlashcardsView({
             addToast={addToast}
           />
 
-          {/* Rating Buttons (visible after flip) */}
+          {/* 3 Clean Rating Options (visible after flip) */}
           {flipped ? (
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            <div className="grid grid-cols-3 gap-2.5">
               <button
                 type="button"
                 onClick={() => handleRate('again')}
-                className="min-h-[56px] p-2.5 rounded-2xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-jp dark:text-rose-300 flex flex-col items-center justify-center transition-all active:scale-98"
+                className="min-h-[60px] px-2 py-2.5 rounded-2xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-jp dark:text-rose-300 flex flex-col items-center justify-center text-center transition-all active:scale-98"
               >
-                <span className="text-sm font-bold">1. 忘记</span>
-                <span className="text-[11px] opacity-80">1 分钟后重现</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleRate('hard')}
-                className="min-h-[56px] p-2.5 rounded-2xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 hover:bg-amber-100 dark:hover:bg-amber-900/50 text-amber-700 dark:text-amber-300 flex flex-col items-center justify-center transition-all active:scale-98"
-              >
-                <span className="text-sm font-bold">2. 困难</span>
-                <span className="text-[11px] opacity-80">
-                  {previewRatingInterval(currentCard, 'hard')}
-                </span>
+                <span className="text-xs sm:text-sm font-bold leading-snug">更多例句用法</span>
+                <span className="text-[11px] opacity-80 mt-0.5">数词后重现</span>
               </button>
               <button
                 type="button"
                 onClick={() => handleRate('good')}
-                className="min-h-[56px] p-2.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 flex flex-col items-center justify-center transition-all active:scale-98"
+                className="min-h-[60px] px-2 py-2.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 flex flex-col items-center justify-center text-center transition-all active:scale-98"
               >
-                <span className="text-sm font-bold">3. 掌握</span>
-                <span className="text-[11px] opacity-80">
+                <span className="text-xs sm:text-sm font-bold leading-snug">已记住</span>
+                <span className="text-[11px] opacity-80 mt-0.5">
                   {previewRatingInterval(currentCard, 'good')}
                 </span>
               </button>
               <button
                 type="button"
                 onClick={() => handleRate('easy')}
-                className="min-h-[56px] p-2.5 rounded-2xl bg-blue-50 dark:bg-blue-950/50 border border-blue-200 dark:border-blue-800 hover:bg-blue-100 dark:hover:bg-blue-900/50 text-fr dark:text-blue-300 flex flex-col items-center justify-center transition-all active:scale-98"
+                className="min-h-[60px] px-2 py-2.5 rounded-2xl bg-blue-50 dark:bg-blue-950/50 border border-blue-200 dark:border-blue-800 hover:bg-blue-100 dark:hover:bg-blue-900/50 text-fr dark:text-blue-300 flex flex-col items-center justify-center text-center transition-all active:scale-98"
               >
-                <span className="text-sm font-bold">4. 简单</span>
-                <span className="text-[11px] opacity-80">
+                <span className="text-xs sm:text-sm font-bold leading-snug">很熟练</span>
+                <span className="text-[11px] opacity-80 mt-0.5">
                   {previewRatingInterval(currentCard, 'easy')}
                 </span>
               </button>
@@ -257,7 +253,7 @@ export function FlashcardsView({
           </h3>
           <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 max-w-md mx-auto">
             {deckMode === 'leech'
-              ? '任意词卡累计点「忘记」达 3 次时会自动进入此处进行专项攻克。'
+              ? '任意词卡累计重学达 3 次时会自动进入此处进行专项攻克。'
               : '已完成该条件下的全部待复习卡片，可以趁热做几道巩固题，或到「设置 → 双语词库管理」导入新词。'}
           </p>
           <div className="pt-2 flex flex-wrap justify-center gap-2">
@@ -300,6 +296,45 @@ export function FlashcardsView({
           </div>
         </div>
       )}
+
+      {/* Refined Subtle Counters Below the Card & Actions */}
+      <div className="pt-1 flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 text-xs font-sans font-medium tracking-wide text-slate-400 dark:text-slate-500">
+        <span>待复习 {srs.stats.dueCount}</span>
+        <span className="opacity-40">·</span>
+        <span>新词 {srs.stats.newCount}</span>
+        {srs.stats.leechCount > 0 && (
+          <>
+            <span className="opacity-40">·</span>
+            <span>顽固词 {srs.stats.leechCount}</span>
+          </>
+        )}
+        <span className="opacity-40">·</span>
+        <span>
+          已刷 {sessionReviewed} / 剩余 {queue.length}
+        </span>
+
+        {sessionReviewed >= 1 && onTriggerPostStudyQuiz && (
+          <>
+            <span className="opacity-40">·</span>
+            <button
+              type="button"
+              onClick={() =>
+                onTriggerPostStudyQuiz({
+                  title: `词卡复习自测（已刷 ${sessionReviewed} 张）`,
+                  subtitle: '检验刚刚背过的词条掌握度，答错可一键收入错题本',
+                  lang: langFilter === 'all' ? 'both' : langFilter,
+                  recentWords,
+                  geminiPrompt: `我刚刚复习了这些双语词卡：${recentWords.join('、')}。请给我出 5 道巩固选择题检验掌握情况。`,
+                })
+              }
+              className="text-xs font-semibold text-fr hover:underline inline-flex items-center gap-1"
+            >
+              <BookOpenCheck className="w-3.5 h-3.5" />
+              <span>巩固测验</span>
+            </button>
+          </>
+        )}
+      </div>
 
       <ReportCardModal
         open={Boolean(reportingCard)}

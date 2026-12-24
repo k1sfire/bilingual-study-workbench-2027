@@ -1,7 +1,8 @@
 import React from 'react';
-import { Volume2, Eye, EyeOff, RotateCw, AlertOctagon, Sparkles, Flag } from 'lucide-react';
+import { Volume2, Eye, EyeOff, RotateCw, AlertOctagon, Sparkles, Flag, BookOpen } from 'lucide-react';
 import { speakText } from '../../utils/audio';
 import { launchGeminiWithPrompt } from '../../utils/storage';
+import { getExtraUsageForCard } from '../../data/extraCardExamples';
 
 export function FlashcardItem({
   card,
@@ -17,6 +18,8 @@ export function FlashcardItem({
   const isJp = card.lang === 'jp';
   const isLeech = Boolean(card.isLeech) || (card.lapses || 0) >= 3;
   const isReported = Boolean(card.reported);
+  const showMoreUsage = Boolean(card.showExtraUsage) || (card.lapses || 0) > 0;
+  const extraUsage = showMoreUsage ? getExtraUsageForCard(card) : null;
 
   const handleSpeak = (e, text) => {
     e.stopPropagation();
@@ -68,19 +71,6 @@ export function FlashcardItem({
         </div>
 
         <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => onReport?.(card)}
-            title="反馈该词卡乱码、读音或释义错误，或直接编辑修正"
-            className={`min-h-[38px] px-2.5 rounded-xl border inline-flex items-center gap-1 font-medium transition-colors ${
-              isReported
-                ? 'border-amber-400 bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300'
-                : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:border-amber-400 hover:text-amber-600'
-            }`}
-          >
-            <Flag className="w-3.5 h-3.5" />
-            <span>{isReported ? '查看报错' : '报错'}</span>
-          </button>
           {isJp && (
             <button
               type="button"
@@ -114,7 +104,7 @@ export function FlashcardItem({
         aria-label="点击翻转词卡查看释义"
       >
         <div
-          className={`relative w-full min-h-[300px] sm:min-h-[330px] transition-transform duration-500 transform-style-3d ${
+          className={`relative w-full min-h-[340px] sm:min-h-[370px] transition-transform duration-500 transform-style-3d ${
             flipped ? 'rotate-y-180' : ''
           }`}
         >
@@ -255,6 +245,48 @@ export function FlashcardItem({
                 <div className="rounded-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200/70 dark:border-amber-900/50 px-3.5 py-2.5 text-xs sm:text-sm text-amber-900 dark:text-amber-200 leading-relaxed">
                   <span className="font-bold">💡 语法/变形提示：</span>
                   {card.tip}
+                </div>
+              )}
+
+              {/* Extra Examples & Practical Usage (auto-shown after choosing Option 1: 更多例句·数词后重现) */}
+              {extraUsage && (
+                <div className="rounded-xl bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200/80 dark:border-blue-900/60 px-3.5 py-3 space-y-1.5 text-xs sm:text-sm">
+                  <div className="font-bold text-fr dark:text-blue-300 inline-flex items-center gap-1.5">
+                    <BookOpen className="w-3.5 h-3.5" />
+                    <span>更多例句与实战用法</span>
+                  </div>
+                  {extraUsage.sentence && extraUsage.sentence !== card.example && (
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="space-y-0.5">
+                        <p
+                          lang={isJp ? 'ja' : 'fr'}
+                          className={`font-medium text-slate-800 dark:text-slate-100 leading-relaxed ${
+                            isJp ? 'font-jp' : ''
+                          }`}
+                        >
+                          {extraUsage.sentence}
+                        </p>
+                        {extraUsage.zh && (
+                          <p className="text-xs text-slate-500 dark:text-slate-400">
+                            {extraUsage.zh}
+                          </p>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={(e) => handleSpeak(e, extraUsage.sentence)}
+                        title="朗读补充例句"
+                        className="min-h-[34px] min-w-[34px] rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-600 dark:text-slate-300 shrink-0 hover:text-fr"
+                      >
+                        <Volume2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  )}
+                  {extraUsage.usage && (
+                    <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                      {extraUsage.usage}
+                    </p>
+                  )}
                 </div>
               )}
             </div>
