@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import LZString from 'lz-string';
 import { useStudyStore } from './hooks/useStudyStore';
 import { useSRS } from './hooks/useSRS';
 import { useReminder } from './hooks/useReminder';
@@ -9,6 +10,7 @@ import { MobileNav } from './components/layout/MobileNav';
 import { GoalDashboard } from './components/layout/GoalDashboard';
 import { DailyProgressOrb } from './components/layout/DailyProgressOrb';
 import { ToastContainer } from './components/common/ToastContainer';
+import { Modal } from './components/common/Modal';
 import { TodayView } from './components/today/TodayView';
 import { FlashcardsView } from './components/flashcards/FlashcardsView';
 import { RoadmapView } from './components/roadmap/RoadmapView';
@@ -37,15 +39,38 @@ export default function App() {
     payload: null,
     sourceLabel: '同步数据',
   });
+  const [pendingGhConfig, setPendingGhConfig] = useState(null);
 
   const openImportPreview = useCallback((payload, sourceLabel = '同步数据') => {
     setPendingImport({ open: true, payload, sourceLabel });
   }, []);
 
-  // Detect #sync=<compressed> in URL hash (e.g. from mobile QR scan)
+  // Detect #sync=<compressed> or #ghcfg=<compressed> in URL hash (e.g. from mobile QR scan)
   useEffect(() => {
     const inspectHash = () => {
       const hash = window.location.hash || '';
+      if (hash.startsWith('#ghcfg=')) {
+        const code = hash.slice(7).trim();
+        try {
+          window.history.replaceState(null, '', window.location.pathname + window.location.search);
+        } catch {
+          // ignore
+        }
+        if (!code) return;
+        try {
+          const decoded = LZString.decompressFromEncodedURIComponent(code);
+          const cfg = JSON.parse(decoded || '');
+          if (cfg?.provider === 'github' && cfg.githubOwner && cfg.githubRepo && cfg.githubToken) {
+            setPendingGhConfig(cfg);
+          } else {
+            throw new Error('Invalid pairing config');
+          }
+        } catch {
+          store.addToast('手机配对链接解析失败，请重新生成配对二维码。', 'error');
+        }
+        return;
+      }
+
       if (!hash.startsWith('#sync=')) return;
       const code = hash.slice(6).trim();
       // Clean URL hash so reload doesn't re-prompt
@@ -209,6 +234,58 @@ export default function App() {
         sourceLabel={pendingImport.sourceLabel}
         onConfirm={handleConfirmImport}
       />
+
+      <Modal
+        open={Boolean(pendingGhConfig)}
+        onClose={() => setPendingGhConfig(null)}
+        title="确认启用 GitHub 私有仓库自动同步"
+        subtitle="将自动保存配对配置并立即从云端拉取最新学习进度"
+        maxWidth="max-w-sm"
+      >
+        {pendingGhConfig && (
+          <div className="space-y-4">
+            <div className="rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 p-3 text-xs font-mono space-y-1">
+              <div>
+                仓库：{pendingGhConfig.githubOwner}/{pendingGhConfig.githubRepo}
+              </div>
+              <div>
+                分支：{pendingGhConfig.githubBranch || 'sync-data'} /{' '}
+                {pendingGhConfig.githubPath || 'study-sync.json'}
+              </div>
+              <div>自动云同步：已开启</div>
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setPendingGhConfig(null)}
+                className="min-h-[44px] px-4 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-medium text-slate-600 dark:text-slate-300"
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  cloudSync.updateConfig({
+                    provider: 'github',
+                    githubOwner: pendingGhConfig.githubOwner,
+                    githubRepo: pendingGhConfig.githubRepo,
+                    githubBranch: pendingGhConfig.githubBranch || 'sync-data',
+                    githubPath: pendingGhConfig.githubPath || 'study-sync.json',
+                    githubToken: pendingGhConfig.githubToken,
+                    autoSync: true,
+                  });
+                  setPendingGhConfig(null);
+                  setActiveTab('sync');
+                  store.addToast('配对成功！正在自动从 GitHub 私有仓库拉取最新进度…', 'success');
+                }}
+                className="min-h-[44px] px-5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold"
+              >
+                确认配对并同步
+              </button>
+            </div>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { safeGetStorage, safeSetStorage } from '../utils/storage';
-import { isValidSyncPayload } from '../utils/mergeData';
+import { isValidSyncPayload, smartMergeState } from '../utils/mergeData';
 
 const CLOUD_CONFIG_KEY = 'bilingual_workbench_2027_cloud_cfg_v1';
 
@@ -27,19 +27,139 @@ create policy "Allow public update on study_sync"
   using (true)
   with check (true);`;
 
+const DEFAULT_CONFIG = {
+  provider: 'github', // 'github' | 'supabase'
+  // GitHub Private Repo Sync (isolated branch: sync-data)
+  githubOwner: 'k1sfire',
+  githubRepo: 'bilingual-study-workbench-2027',
+  githubBranch: 'sync-data',
+  githubPath: 'study-sync.json',
+  githubToken: '',
+  // Supabase REST API Sync
+  supabaseUrl: '',
+  anonKey: '',
+  syncId: '',
+  // Shared toggle
+  autoSync: true,
+};
+
 function normalizeSupabaseUrl(url) {
   return String(url || '').trim().replace(/\/+$/, '');
 }
 
+function utf8ToBase64(str) {
+  const bytes = new TextEncoder().encode(str);
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
+
+function base64ToUtf8(b64) {
+  const cleaned = String(b64 || '').replace(/\s+/g, '');
+  const binary = atob(cleaned);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return new TextDecoder('utf-8').decode(bytes);
+}
+
+async function fetchGitHubFile({ owner, repo, branch, path, token }) {
+  const url = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(
+    repo
+  )}/contents/${path}?ref=${encodeURIComponent(branch)}`;
+
+  const res = await fetch(url, {
+    method: 'GET',
+    cache: 'no-store',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: 'application/vnd.github+json',
+      'X-GitHub-Api-Version': '2022-11-28',
+    },
+  });
+
+  if (res.status === 404) {
+    return { exists: false, sha: null, payload: null };
+  }
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '');
+    let message = `HTTP ${res.status}`;
+    try {
+      const parsed = JSON.parse(errText);
+      if (parsed?.message) message = `${message}: ${parsed.message}`;
+    } catch {
+      if (errText) message = `${message}: ${errText.slice(0, 100)}`;
+    }
+    throw new Error(message);
+  }
+
+  const data = await res.json();
+  const decoded = base64ToUtf8(data.content || '');
+  let payload = null;
+  try {
+    const parsed = JSON.parse(decoded);
+    if (isValidSyncPayload(parsed)) {
+      payload = parsed;
+    }
+  } catch {
+    payload = null;
+  }
+
+  return { exists: true, sha: data.sha || null, payload };
+}
+
+async function putGitHubFile({ owner, repo, branch, path, token, payload, sha }) {
+  const url = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(
+    repo
+  )}/contents/${path}`;
+
+  const body = {
+    message: `sync: update bilingual study progress (${new Date().toISOString()})`,
+    content: utf8ToBase64(JSON.stringify(payload)),
+    branch,
+  };
+  if (sha) body.sha = sha;
+
+  const res = await fetch(url, {
+    method: 'PUT',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: 'application/vnd.github+json',
+      'X-GitHub-Api-Version': '2022-11-28',
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(body),
+  });
+
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '');
+    const err = new Error(`HTTP ${res.status} ${errText.slice(0, 120)}`);
+    err.status = res.status;
+    throw err;
+  }
+
+  const data = await res.json();
+  return data?.content?.sha || null;
+}
+
 export function useCloudSync({ state, localMutationCount, applyRemoteState, addToast }) {
-  const [config, setConfig] = useState(() =>
-    safeGetStorage(CLOUD_CONFIG_KEY, {
-      supabaseUrl: '',
-      anonKey: '',
-      syncId: '',
-      autoSync: false,
-    })
-  );
+  const [config, setConfig] = useState(() => {
+    const saved = safeGetStorage(CLOUD_CONFIG_KEY, null);
+    if (!saved || typeof saved !== 'object') return DEFAULT_CONFIG;
+    // Preserve previous Supabase user preference if already filled
+    const inferredProvider =
+      saved.provider ||
+      (saved.supabaseUrl && saved.anonKey && saved.syncId ? 'supabase' : 'github');
+    return {
+      ...DEFAULT_CONFIG,
+      ...saved,
+      provider: inferredProvider,
+    };
+  });
 
   // status: 'idle' | 'syncing' | 'synced' | 'error'
   const [syncStatus, setSyncStatus] = useState('idle');
@@ -48,23 +168,100 @@ export function useCloudSync({ state, localMutationCount, applyRemoteState, addT
 
   const stateRef = useRef(state);
   stateRef.current = state;
+  const lastFocusPullRef = useRef(0);
 
-  const isConfigured = Boolean(
+  const isGitHubConfigured = Boolean(
+    String(config.githubOwner || '').trim() &&
+      String(config.githubRepo || '').trim() &&
+      String(config.githubBranch || '').trim() &&
+      String(config.githubPath || '').trim() &&
+      String(config.githubToken || '').trim()
+  );
+
+  const isSupabaseConfigured = Boolean(
     normalizeSupabaseUrl(config.supabaseUrl) &&
       String(config.anonKey || '').trim() &&
       String(config.syncId || '').trim()
   );
+
+  const isConfigured =
+    config.provider === 'github' ? isGitHubConfigured : isSupabaseConfigured;
 
   useEffect(() => {
     safeSetStorage(CLOUD_CONFIG_KEY, config);
   }, [config]);
 
   const updateConfig = useCallback((patch) => {
+    if (patch.githubToken !== undefined || patch.syncId !== undefined) {
+      didInitialPullRef.current = false;
+    }
     setConfig((prev) => ({ ...prev, ...patch }));
   }, []);
 
   const pushToCloud = useCallback(
     async ({ silent = false } = {}) => {
+      if (config.provider === 'github') {
+        const owner = String(config.githubOwner || '').trim();
+        const repo = String(config.githubRepo || '').trim();
+        const branch = String(config.githubBranch || 'sync-data').trim();
+        const path = String(config.githubPath || 'study-sync.json').trim();
+        const token = String(config.githubToken || '').trim();
+
+        if (!owner || !repo || !branch || !path || !token) {
+          if (!silent) addToast('请先填写 GitHub 专属同步 Token', 'warning');
+          return false;
+        }
+
+        setSyncStatus('syncing');
+        setLastError('');
+
+        const attemptPush = async () => {
+          // Read latest remote first so we merge safely and always have fresh sha
+          const remote = await fetchGitHubFile({ owner, repo, branch, path, token });
+          const payloadToUpload = remote.payload
+            ? smartMergeState(stateRef.current, remote.payload)
+            : stateRef.current;
+
+          await putGitHubFile({
+            owner,
+            repo,
+            branch,
+            path,
+            token,
+            payload: payloadToUpload,
+            sha: remote.sha,
+          });
+
+          if (remote.payload) {
+            applyRemoteState(payloadToUpload, 'merge', true);
+          }
+        };
+
+        try {
+          try {
+            await attemptPush();
+          } catch (err) {
+            if (err?.status === 409) {
+              // Concurrent edit from the other device: retry once with fresh remote merge
+              await attemptPush();
+            } else {
+              throw err;
+            }
+          }
+          setSyncStatus('synced');
+          setLastSyncedAt(Date.now());
+          if (!silent) addToast('已同步上传最新学习进度到 GitHub 私有仓库！', 'success');
+          return true;
+        } catch (err) {
+          const msg = err?.message || 'GitHub 同步请求失败';
+          setSyncStatus('error');
+          setLastError(msg);
+          if (!silent) addToast(`GitHub 上传失败：${msg}`, 'error');
+          return false;
+        }
+      }
+
+      // Supabase path
       const baseUrl = normalizeSupabaseUrl(config.supabaseUrl);
       const key = String(config.anonKey || '').trim();
       const syncId = String(config.syncId || '').trim();
@@ -110,11 +307,71 @@ export function useCloudSync({ state, localMutationCount, applyRemoteState, addT
         return false;
       }
     },
-    [config.supabaseUrl, config.anonKey, config.syncId, addToast]
+    [
+      config.provider,
+      config.githubOwner,
+      config.githubRepo,
+      config.githubBranch,
+      config.githubPath,
+      config.githubToken,
+      config.supabaseUrl,
+      config.anonKey,
+      config.syncId,
+      applyRemoteState,
+      addToast,
+    ]
   );
 
   const pullFromCloud = useCallback(
     async ({ silent = false } = {}) => {
+      if (config.provider === 'github') {
+        const owner = String(config.githubOwner || '').trim();
+        const repo = String(config.githubRepo || '').trim();
+        const branch = String(config.githubBranch || 'sync-data').trim();
+        const path = String(config.githubPath || 'study-sync.json').trim();
+        const token = String(config.githubToken || '').trim();
+
+        if (!owner || !repo || !branch || !path || !token) {
+          if (!silent) addToast('请先填写 GitHub 专属同步 Token', 'warning');
+          return false;
+        }
+
+        setSyncStatus('syncing');
+        setLastError('');
+
+        try {
+          const remote = await fetchGitHubFile({ owner, repo, branch, path, token });
+          if (!remote.exists || !remote.payload) {
+            // Remote sync file is empty/initial -> push local state to seed cloud
+            await putGitHubFile({
+              owner,
+              repo,
+              branch,
+              path,
+              token,
+              payload: stateRef.current,
+              sha: remote.sha,
+            });
+            setSyncStatus('synced');
+            setLastSyncedAt(Date.now());
+            if (!silent) addToast('云端数据已由当前设备初始化上传！', 'success');
+            return true;
+          }
+
+          applyRemoteState(remote.payload, 'merge', silent);
+          setSyncStatus('synced');
+          setLastSyncedAt(Date.now());
+          return true;
+        } catch (err) {
+          const msg = err?.message || 'GitHub 拉取失败';
+          setSyncStatus('error');
+          setLastError(msg);
+          if (!silent) addToast(`GitHub 拉取失败：${msg}`, 'error');
+          return false;
+        }
+      }
+
+      // Supabase path
       const baseUrl = normalizeSupabaseUrl(config.supabaseUrl);
       const key = String(config.anonKey || '').trim();
       const syncId = String(config.syncId || '').trim();
@@ -169,7 +426,19 @@ export function useCloudSync({ state, localMutationCount, applyRemoteState, addT
         return false;
       }
     },
-    [config.supabaseUrl, config.anonKey, config.syncId, applyRemoteState, addToast]
+    [
+      config.provider,
+      config.githubOwner,
+      config.githubRepo,
+      config.githubBranch,
+      config.githubPath,
+      config.githubToken,
+      config.supabaseUrl,
+      config.anonKey,
+      config.syncId,
+      applyRemoteState,
+      addToast,
+    ]
   );
 
   // Auto-pull on startup when autoSync is enabled & configured
@@ -179,6 +448,20 @@ export function useCloudSync({ state, localMutationCount, applyRemoteState, addT
       didInitialPullRef.current = true;
       pullFromCloud({ silent: true });
     }
+  }, [config.autoSync, isConfigured, pullFromCloud]);
+
+  // Auto-pull when switching back to this tab/app (throttled to >= 30s)
+  useEffect(() => {
+    if (!config.autoSync || !isConfigured) return;
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible') return;
+      const now = Date.now();
+      if (now - lastFocusPullRef.current < 30000) return;
+      lastFocusPullRef.current = now;
+      pullFromCloud({ silent: true });
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
   }, [config.autoSync, isConfigured, pullFromCloud]);
 
   // Debounced 2-second auto-upload after any local user mutation
