@@ -4,9 +4,10 @@ import { useStudyStore } from './hooks/useStudyStore';
 import { useSRS } from './hooks/useSRS';
 import { useReminder } from './hooks/useReminder';
 import { useCloudSync } from './hooks/useCloudSync';
+import { useSwipeNavigation } from './hooks/useSwipeNavigation';
 import { decodeCompactSyncCode } from './utils/mergeData';
 import { playGentleChime } from './utils/audio';
-import { Header } from './components/layout/Header';
+import { Header, NAV_ITEMS } from './components/layout/Header';
 import { MobileNav } from './components/layout/MobileNav';
 import { GoalDashboard } from './components/layout/GoalDashboard';
 import { DailyProgressOrb } from './components/layout/DailyProgressOrb';
@@ -25,7 +26,13 @@ import { QrScannerModal } from './components/sync/QrScannerModal';
 
 export default function App() {
   const store = useStudyStore();
-  const srs = useSRS(store.state.flashcards, store.setFlashcards, store.addToast, store.state.settings);
+  const srs = useSRS(
+    store.state.flashcards,
+    store.setFlashcards,
+    store.addToast,
+    store.state.settings,
+    store.deleteFlashcard
+  );
   const reminder = useReminder(store.state.reminderSettings, store.addToast);
   const cloudSync = useCloudSync({
     state: store.state,
@@ -102,7 +109,6 @@ export default function App() {
   const handleStartFocusTimer = useCallback(
     (task) => {
       if (!task) return;
-      // Clicking the same active task toggles pause/resume
       if (timerTask?.id === task.id) {
         if (timerRunning) {
           timerEndTimeRef.current = null;
@@ -134,7 +140,8 @@ export default function App() {
       timerEndTimeRef.current = null;
       setTimerRunning(false);
     } else {
-      const baseSec = timerSecondsLeft > 0 ? timerSecondsLeft : timerTotalSeconds || (timerTask.minutes || 25) * 60;
+      const baseSec =
+        timerSecondsLeft > 0 ? timerSecondsLeft : timerTotalSeconds || (timerTask.minutes || 25) * 60;
       setTimerSecondsLeft(baseSec);
       timerEndTimeRef.current = Date.now() + baseSec * 1000;
       setTimerRunning(true);
@@ -293,7 +300,7 @@ export default function App() {
     } else if (target === 'sync') {
       setActiveTab('sync');
     }
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
   }, []);
 
   const handleConfirmImport = (mode) => {
@@ -305,8 +312,41 @@ export default function App() {
 
   const pendingMistakesCount = store.state.mistakes.filter((m) => m.status === 'pending').length;
 
+  const hasOpenModal =
+    pendingImport.open ||
+    Boolean(quizContext) ||
+    Boolean(mnemonicCard) ||
+    scannerOpen ||
+    Boolean(pendingGhConfig);
+
+  const mainRef = useRef(null);
+
+  const { indicator, enterAnim } = useSwipeNavigation({
+    containerRef: mainRef,
+    tabs: NAV_ITEMS,
+    activeTab,
+    disabled: hasOpenModal,
+    canSwipeBackSubpage: activeTab === 'sync' && Boolean(settingsSection),
+    onSwipeBackSubpage: () => {
+      setSettingsSection(null);
+      window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+    },
+    onSelectTab: (nextTab) => {
+      setActiveTab(nextTab);
+      setSettingsSection(null);
+      window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+    },
+  });
+
+  const enterAnimClass =
+    enterAnim.direction === 'from-right'
+      ? 'animate-tab-from-right'
+      : enterAnim.direction === 'from-left'
+      ? 'animate-tab-from-left'
+      : '';
+
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col">
+    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col overflow-x-clip">
       <Header
         activeTab={activeTab}
         onTabChange={(tab) => {
@@ -326,103 +366,119 @@ export default function App() {
       />
 
       <main
+        ref={mainRef}
         className={`flex-1 max-w-6xl w-full mx-auto px-3.5 sm:px-4 pt-[max(0.75rem,env(safe-area-inset-top))] md:pt-4 ${
           timerTask ? 'pb-36 md:pb-24' : 'pb-24 md:pb-10'
-        } space-y-5`}
+        }`}
       >
-        {/* Top Full-Width Check-in Calendar Strip (shown on Today & Roadmap; hidden on Flashcards, Mistakes & Settings) */}
-        {activeTab !== 'sync' && activeTab !== 'flashcards' && activeTab !== 'mistakes' && (
-          <GoalDashboard
-            metrics={store.metrics}
-            dailyLogs={store.state.dailyLogs}
-            onUpdateDailyLog={store.updateDailyLog}
-          />
-        )}
+        <div key={enterAnim.seq} className={`space-y-5 ${enterAnimClass}`}>
+          {/* Top Full-Width Check-in Calendar Strip (shown on Today & Roadmap; hidden on Flashcards, Mistakes & Settings) */}
+          {activeTab !== 'sync' && activeTab !== 'flashcards' && activeTab !== 'mistakes' && (
+            <GoalDashboard
+              metrics={store.metrics}
+              dailyLogs={store.state.dailyLogs}
+              onUpdateDailyLog={store.updateDailyLog}
+            />
+          )}
 
-        {/* Active Tab View */}
-        {activeTab === 'today' && (
-          <TodayView
-            dayMode={dayMode}
-            onDayModeChange={setDayMode}
-            state={store.state}
-            metrics={store.metrics}
-            onToggleTask={store.toggleTaskCheckIn}
-            activeTimerTaskId={timerTask?.id || null}
-            isTimerRunning={timerRunning}
-            onStartFocusTimer={handleStartFocusTimer}
-            onAddTaskResource={store.addTaskResource}
-            onRemoveTaskResource={store.removeTaskResource}
-            onNavigateInternal={handleNavigateInternal}
-            onAddMistake={store.addMistake}
-            onAddCard={srs.addCard}
-            onTriggerPostStudyQuiz={(ctx) => setQuizContext(ctx)}
-            addToast={store.addToast}
-          />
-        )}
+          {/* Active Tab View */}
+          {activeTab === 'today' && (
+            <TodayView
+              dayMode={dayMode}
+              onDayModeChange={setDayMode}
+              state={store.state}
+              metrics={store.metrics}
+              onToggleTask={store.toggleTaskCheckIn}
+              activeTimerTaskId={timerTask?.id || null}
+              isTimerRunning={timerRunning}
+              onStartFocusTimer={handleStartFocusTimer}
+              onAddTaskResource={store.addTaskResource}
+              onRemoveTaskResource={store.removeTaskResource}
+              onNavigateInternal={handleNavigateInternal}
+              onAddMistake={store.addMistake}
+              onAddCard={srs.addCard}
+              onTriggerPostStudyQuiz={(ctx) => setQuizContext(ctx)}
+              addToast={store.addToast}
+            />
+          )}
 
-        {activeTab === 'flashcards' && (
-          <FlashcardsView
-            flashcards={store.state.flashcards}
-            srs={srs}
-            initialLangFilter={flashcardPreset.lang}
-            initialDeckMode={flashcardPreset.mode}
-            onTriggerPostStudyQuiz={(ctx) => setQuizContext(ctx)}
-            onOpenMnemonic={(card) => setMnemonicCard(card)}
-            onOpenDeckSettings={() => {
-              setSettingsSection('deck');
-              setActiveTab('sync');
-            }}
-            addToast={store.addToast}
-          />
-        )}
+          {activeTab === 'flashcards' && (
+            <FlashcardsView
+              flashcards={store.state.flashcards}
+              srs={srs}
+              initialLangFilter={flashcardPreset.lang}
+              initialDeckMode={flashcardPreset.mode}
+              onTriggerPostStudyQuiz={(ctx) => setQuizContext(ctx)}
+              onOpenMnemonic={(card) => setMnemonicCard(card)}
+              onOpenDeckSettings={() => {
+                setSettingsSection('deck');
+                setActiveTab('sync');
+              }}
+              addToast={store.addToast}
+            />
+          )}
 
-        {activeTab === 'roadmap' && (
-          <RoadmapView
-            dailyLogs={store.state.dailyLogs}
-            roadmap={store.state.roadmap}
-            onToggleItem={store.toggleRoadmapItem}
-            onAddItem={store.addRoadmapItem}
-            onDeleteItem={store.deleteRoadmapItem}
-          />
-        )}
+          {activeTab === 'roadmap' && (
+            <RoadmapView
+              dailyLogs={store.state.dailyLogs}
+              roadmap={store.state.roadmap}
+              onToggleItem={store.toggleRoadmapItem}
+              onAddItem={store.addRoadmapItem}
+              onDeleteItem={store.deleteRoadmapItem}
+            />
+          )}
 
-        {activeTab === 'mistakes' && (
-          <MistakesView
-            mistakes={store.state.mistakes}
-            onAddMistake={store.addMistake}
-            onUpdateMistake={store.updateMistake}
-            onDeleteMistake={store.deleteMistake}
-            onConvertToCard={store.convertMistakeToCard}
-            onTriggerMistakeDrill={(ctx) => setQuizContext(ctx)}
-            addToast={store.addToast}
-          />
-        )}
+          {activeTab === 'mistakes' && (
+            <MistakesView
+              mistakes={store.state.mistakes}
+              onAddMistake={store.addMistake}
+              onUpdateMistake={store.updateMistake}
+              onDeleteMistake={store.deleteMistake}
+              onConvertToCard={store.convertMistakeToCard}
+              onTriggerMistakeDrill={(ctx) => setQuizContext(ctx)}
+              addToast={store.addToast}
+            />
+          )}
 
-        {activeTab === 'sync' && (
-          <SyncReminderView
-            state={store.state}
-            srs={srs}
-            reminder={reminder}
-            cloudSync={cloudSync}
-            theme={store.state.settings.theme}
-            onToggleTheme={store.toggleTheme}
-            initialSection={settingsSection}
-            onOpenScanner={() => setScannerOpen(true)}
-            onUpdateDifficultyLevels={store.updateDifficultyLevels}
-            onUpdateReminderItem={store.updateReminderItem}
-            onUpdateWebhookUrl={store.updateWebhookUrl}
-            onPreviewImport={openImportPreview}
-            addToast={store.addToast}
-          />
-        )}
+          {activeTab === 'sync' && (
+            <SyncReminderView
+              state={store.state}
+              srs={srs}
+              reminder={reminder}
+              cloudSync={cloudSync}
+              theme={store.state.settings.theme}
+              onToggleTheme={store.toggleTheme}
+              initialSection={settingsSection}
+              onSectionChange={setSettingsSection}
+              onOpenScanner={() => setScannerOpen(true)}
+              onUpdateDifficultyLevels={store.updateDifficultyLevels}
+              onUpdateReminderItem={store.updateReminderItem}
+              onUpdateWebhookUrl={store.updateWebhookUrl}
+              onPreviewImport={openImportPreview}
+              addToast={store.addToast}
+            />
+          )}
+        </div>
       </main>
+
+      {/* Viewport-Fixed Mobile Swipe Edge Indicator Pill (outside transformed main) */}
+      {indicator.label && (
+        <div
+          aria-hidden="true"
+          className={`md:hidden fixed top-1/2 -translate-y-1/2 z-40 pointer-events-none px-3.5 py-1.5 rounded-full bg-slate-900/85 dark:bg-white/90 text-white dark:text-slate-900 text-xs font-semibold shadow-lg backdrop-blur-sm ${
+            indicator.direction === 'prev' ? 'left-3' : 'right-3'
+          }`}
+        >
+          {indicator.direction === 'prev' ? `← ${indicator.label}` : `${indicator.label} →`}
+        </div>
+      )}
 
       <MobileNav
         activeTab={activeTab}
         onTabChange={(tab) => {
           setActiveTab(tab);
           setSettingsSection(null);
-          window.scrollTo({ top: 0, behavior: 'smooth' });
+          window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
         }}
         dueCount={srs.stats.dueCount}
         pendingMistakesCount={pendingMistakesCount}
@@ -435,7 +491,7 @@ export default function App() {
         hasActiveTimer={Boolean(timerTask)}
         onJumpToday={() => {
           setActiveTab('today');
-          window.scrollTo({ top: 0, behavior: 'smooth' });
+          window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
         }}
       />
 
