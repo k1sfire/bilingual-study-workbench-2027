@@ -22,7 +22,8 @@ import { DeckManagerPanel } from './DeckManagerPanel';
 import { JP_LEVELS, FR_LEVELS } from '../../data/initialFlashcards';
 import { getGeminiConfig, saveGeminiConfig } from '../../utils/geminiQuiz';
 
-/* global __APP_BUILD_TIME__ */
+/* global __APP_VERSION__, __APP_BUILD_TIME__ */
+const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'v0.1';
 const BUILD_VERSION = typeof __APP_BUILD_TIME__ !== 'undefined' ? __APP_BUILD_TIME__ : 'dev';
 
 const SUBPAGE_META = {
@@ -499,10 +500,12 @@ export function SyncReminderView({
           <div className="px-4 py-3.5 sm:px-5 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
               <span>
-                云端热更新版 · 构建于{' '}
-                <strong className="font-mono text-slate-700 dark:text-slate-200">
-                  {BUILD_VERSION}
+                版本{' '}
+                <strong className="font-mono text-slate-900 dark:text-white">
+                  {APP_VERSION}
                 </strong>
+                <span className="mx-1.5 opacity-40">·</span>
+                构建于 {BUILD_VERSION}
               </span>
             </div>
             <button
