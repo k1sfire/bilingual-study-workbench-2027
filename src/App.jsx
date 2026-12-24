@@ -7,6 +7,7 @@ import { decodeCompactSyncCode } from './utils/mergeData';
 import { Header } from './components/layout/Header';
 import { MobileNav } from './components/layout/MobileNav';
 import { GoalDashboard } from './components/layout/GoalDashboard';
+import { DailyProgressOrb } from './components/layout/DailyProgressOrb';
 import { ToastContainer } from './components/common/ToastContainer';
 import { TodayView } from './components/today/TodayView';
 import { FlashcardsView } from './components/flashcards/FlashcardsView';
@@ -110,13 +111,11 @@ export default function App() {
       />
 
       <main className="flex-1 max-w-6xl w-full mx-auto px-3.5 sm:px-4 pt-4 pb-24 md:pb-10 space-y-5">
-        {/* Module 1: Top Goal Dashboard & Check-in Calendar */}
+        {/* Top Full-Width Check-in Calendar Strip */}
         <GoalDashboard
-          settings={store.state.settings}
           metrics={store.metrics}
           dailyLogs={store.state.dailyLogs}
           onUpdateDailyLog={store.updateDailyLog}
-          dayMode={dayMode}
         />
 
         {/* Active Tab View */}
@@ -189,6 +188,16 @@ export default function App() {
         }}
         dueCount={srs.stats.dueCount}
         pendingMistakesCount={pendingMistakesCount}
+      />
+
+      <DailyProgressOrb
+        metrics={store.metrics}
+        dayMode={dayMode}
+        activeTab={activeTab}
+        onJumpToday={() => {
+          setActiveTab('today');
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
       />
 
       <ToastContainer toasts={store.toasts} onDismiss={store.dismissToast} />
