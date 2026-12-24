@@ -10,7 +10,7 @@ import {
   Sun,
   Moon,
   Settings,
-  ScanLine,
+  Layers,
   ExternalLink,
   Check,
 } from 'lucide-react';
@@ -18,6 +18,7 @@ import { ReminderPanel } from './ReminderPanel';
 import { QuickTransferPanel } from './QuickTransferPanel';
 import { CloudSyncPanel } from './CloudSyncPanel';
 import { JsonBackupPanel } from './JsonBackupPanel';
+import { DeckManagerPanel } from './DeckManagerPanel';
 import { getGeminiConfig, saveGeminiConfig } from '../../utils/geminiQuiz';
 
 /* global __APP_BUILD_TIME__ */
@@ -77,6 +78,7 @@ function SettingsAccordionItem({
 
 export function SyncReminderView({
   state,
+  srs,
   reminder,
   cloudSync,
   theme,
@@ -165,7 +167,7 @@ export function SyncReminderView({
 
   return (
     <div className="max-w-3xl mx-auto space-y-4">
-      {/* Settings Header (with mobile-only Scan QR button since mobile top bar is hidden) */}
+      {/* Settings Header */}
       <div className="flex items-center justify-between gap-3 px-1">
         <div className="flex items-center gap-2.5">
           <div className="w-9 h-9 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 flex items-center justify-center shadow-xs">
@@ -180,22 +182,33 @@ export function SyncReminderView({
             </p>
           </div>
         </div>
-
-        {onOpenScanner && (
-          <button
-            type="button"
-            onClick={onOpenScanner}
-            className="md:hidden min-h-[42px] px-3.5 rounded-xl bg-jp hover:bg-jp-dark text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm shrink-0"
-          >
-            <ScanLine className="w-4 h-4" />
-            <span>扫一扫</span>
-          </button>
-        )}
       </div>
 
       {/* Expandable Settings Menu List */}
       <div className="space-y-3">
-        {/* 1. Cloud Sync (Expandable) */}
+        {/* 1. Bilingual Deck Management & Import (Moved from Flashcards page) */}
+        {srs && (
+          <SettingsAccordionItem
+            id="deck"
+            icon={Layers}
+            iconTone="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200"
+            title="双语词库管理与导入"
+            subtitle={`共 ${srs.stats.total} 张词卡（日语 ${srs.stats.jpCount} · 法语 ${srs.stats.frCount}）· 新增、批量导入、搜索与修正`}
+            badge={
+              srs.stats.reportedCount > 0 ? (
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+                  {srs.stats.reportedCount} 条待修
+                </span>
+              ) : null
+            }
+            expanded={openSection === 'deck'}
+            onToggle={toggleSection}
+          >
+            <DeckManagerPanel flashcards={state.flashcards} srs={srs} addToast={addToast} />
+          </SettingsAccordionItem>
+        )}
+
+        {/* 2. Cloud Sync (Expandable) */}
         <SettingsAccordionItem
           id="cloud"
           icon={Cloud}

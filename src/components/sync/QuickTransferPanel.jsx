@@ -143,7 +143,7 @@ export function QuickTransferPanel({ state, onPreviewImport, onOpenScanner, addT
             <button
               type="button"
               onClick={onOpenScanner}
-              className="md:hidden w-full min-h-[44px] px-5 rounded-xl bg-jp hover:bg-jp-dark text-white text-sm font-semibold inline-flex items-center justify-center gap-2 shadow-sm"
+              className="md:hidden w-full min-h-[44px] px-5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
             >
               <ScanLine className="w-4 h-4" />
               <span>扫一扫同步二维码导入</span>

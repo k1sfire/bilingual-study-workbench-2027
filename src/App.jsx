@@ -203,8 +203,8 @@ export default function App() {
       />
 
       <main className="flex-1 max-w-6xl w-full mx-auto px-3.5 sm:px-4 pt-[max(0.75rem,env(safe-area-inset-top))] md:pt-4 pb-24 md:pb-10 space-y-5">
-        {/* Top Full-Width Check-in Calendar Strip (shown on learning tabs, hidden on Settings for a cleaner menu) */}
-        {activeTab !== 'sync' && (
+        {/* Top Full-Width Check-in Calendar Strip (shown on today/roadmap/mistakes; hidden on Flashcards & Settings for distraction-free UI) */}
+        {activeTab !== 'sync' && activeTab !== 'flashcards' && (
           <GoalDashboard
             metrics={store.metrics}
             dailyLogs={store.state.dailyLogs}
@@ -238,6 +238,10 @@ export default function App() {
             initialLangFilter={flashcardPreset.lang}
             initialDeckMode={flashcardPreset.mode}
             onTriggerPostStudyQuiz={(ctx) => setQuizContext(ctx)}
+            onOpenDeckSettings={() => {
+              setSettingsSection('deck');
+              setActiveTab('sync');
+            }}
             addToast={store.addToast}
           />
         )}
@@ -266,6 +270,7 @@ export default function App() {
         {activeTab === 'sync' && (
           <SyncReminderView
             state={store.state}
+            srs={srs}
             reminder={reminder}
             cloudSync={cloudSync}
             theme={store.state.settings.theme}

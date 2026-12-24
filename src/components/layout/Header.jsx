@@ -31,7 +31,11 @@ export function Header({
   pendingMistakesCount,
 }) {
   return (
-    <header className="hidden md:block sticky top-0 z-30 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800">
+    <header
+      className={`${
+        activeTab === 'sync' ? 'block' : 'hidden md:block'
+      } sticky top-0 z-30 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800`}
+    >
       <div className="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between gap-3">
         {/* Brand */}
         <button
@@ -103,9 +107,9 @@ export function Header({
               onClick={onOpenScanner}
               aria-label="扫一扫同步配对"
               title="扫一扫电脑端配对或同步二维码"
-              className="md:hidden min-h-[40px] px-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200/80 dark:border-rose-800 text-jp dark:text-rose-300 text-xs font-semibold inline-flex items-center gap-1 active:scale-95 transition-transform"
+              className="md:hidden min-h-[36px] inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs font-medium hover:opacity-90 transition-colors"
             >
-              <ScanLine className="w-4 h-4" />
+              <ScanLine className="w-3.5 h-3.5" />
               <span>扫码</span>
             </button>
           )}
