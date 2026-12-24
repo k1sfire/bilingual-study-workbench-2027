@@ -1,10 +1,9 @@
 import React, { useState, useMemo, useRef } from 'react';
-import { Briefcase, Coffee, Video, Sparkles, CheckCircle2 } from 'lucide-react';
+import { Briefcase, Coffee, Video, BookOpenCheck, CheckCircle2 } from 'lucide-react';
 import { INITIAL_WEEKDAY_TASKS, INITIAL_SUNDAY_TASKS } from '../../data/initialSchedule';
 import { TaskCard } from './TaskCard';
 import { FocusTimerPanel } from './FocusTimerPanel';
 import { VideoDrawer } from './VideoDrawer';
-import { launchGeminiWithPrompt } from '../../utils/storage';
 
 export function TodayView({
   dayMode,
@@ -18,6 +17,7 @@ export function TodayView({
   onNavigateInternal,
   onAddMistake,
   onAddCard,
+  onTriggerPostStudyQuiz,
   addToast,
 }) {
   const tasks = dayMode === 'sunday' ? INITIAL_SUNDAY_TASKS : INITIAL_WEEKDAY_TASKS;
@@ -43,6 +43,29 @@ export function TodayView({
       timerSectionRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
     addToast(`已将专注计时器切换至「${task.slot} · ${task.title}」`, 'info', 2200);
+  };
+
+  const handleToggleTaskWithQuiz = (task) => {
+    const wasDone = Boolean(todayCheckIns[task.id]?.done);
+    onToggleTask(task);
+    if (!wasDone) {
+      onTriggerPostStudyQuiz?.({
+        title: `${task.slot} · ${task.title}`,
+        subtitle: `已完成「${task.slot}」，要不要趁热做 5 道巩固练习题检验一下？`,
+        lang: task.lang,
+        geminiPrompt: task.geminiPrompt,
+      });
+    }
+  };
+
+  const handleSettleTimerWithQuiz = (task) => {
+    onSettleTimerTask(task);
+    onTriggerPostStudyQuiz?.({
+      title: `${task.slot} · ${task.title}`,
+      subtitle: `专注计时完成！要不要做 5 道课后巩固题强化记忆？`,
+      lang: task.lang,
+      geminiPrompt: task.geminiPrompt,
+    });
   };
 
   const handleOpenVideo = (resource, lang) => {
@@ -109,13 +132,12 @@ export function TodayView({
                 resources={resources}
                 isDone={isDone}
                 isActiveTimer={activeTask?.id === task.id}
-                onToggleDone={onToggleTask}
+                onToggleDone={handleToggleTaskWithQuiz}
                 onStartTimer={handleStartTimer}
                 onOpenVideo={handleOpenVideo}
                 onNavigateInternal={onNavigateInternal}
                 onAddResource={onAddTaskResource}
                 onRemoveResource={onRemoveTaskResource}
-                addToast={addToast}
               />
             );
           })}
@@ -125,22 +147,22 @@ export function TodayView({
         <div ref={timerSectionRef} className="lg:col-span-5 space-y-3.5 lg:sticky lg:top-20">
           <FocusTimerPanel
             activeTask={activeTask}
-            onSettleTask={onSettleTimerTask}
+            onSettleTask={handleSettleTimerWithQuiz}
             isTaskDone={Boolean(activeTask && todayCheckIns[activeTask.id]?.done)}
             addToast={addToast}
           />
 
-          {/* Quick In-App Video & Gemini Assist Card */}
+          {/* Quick In-App Video & Consolidation Quiz Card */}
           <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-4 shadow-sm space-y-3">
             <div className="flex items-center justify-between">
               <h4 className="text-sm font-bold text-slate-900 dark:text-slate-100 inline-flex items-center gap-1.5">
                 <Video className="w-4 h-4 text-jp" />
-                <span>沉浸式视频学习与助教</span>
+                <span>视频精学与课后巩固</span>
               </h4>
-              <span className="text-[11px] text-slate-400">边看边记错题/词卡</span>
+              <span className="text-[11px] text-slate-400">内置题库 + Gemini AI</span>
             </div>
             <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-              点击任意时段卡片中的 YouTube / B站链接即可在右侧抽屉内嵌播放；也可随时打开专注抽屉粘贴任意单集网课 URL。
+              每完成一个学习时段会自动弹出课后巩固测验；也可随时打开视频抽屉边看边记，或直接随机抽 5 道题自测。
             </p>
             <div className="grid grid-cols-2 gap-2">
               <button
@@ -162,15 +184,17 @@ export function TodayView({
               <button
                 type="button"
                 onClick={() =>
-                  launchGeminiWithPrompt(
-                    '我是2027双语备考学习者（日语目标N2、法语保底B1），每天学习105分钟（7:3分配）。请作为我的双语私人助教，帮我检查今天的学习疑点或进行5分钟情景对话练习：',
-                    addToast
-                  )
+                  onTriggerPostStudyQuiz?.({
+                    title: activeTask ? `${activeTask.slot} · ${activeTask.title}` : '双语随堂自测',
+                    subtitle: '随时检验日语 N5-N4 与法语 A1-B1 核心掌握度',
+                    lang: activeTask?.lang || 'both',
+                    geminiPrompt: activeTask?.geminiPrompt,
+                  })
                 }
                 className="min-h-[44px] px-3 rounded-xl bg-blue-50 dark:bg-blue-950/50 text-fr dark:text-blue-300 text-xs font-semibold hover:bg-blue-100 dark:hover:bg-blue-900/50 inline-flex items-center justify-center gap-1.5 transition-colors"
               >
-                <Sparkles className="w-4 h-4" />
-                <span>呼叫 Gemini 助教</span>
+                <BookOpenCheck className="w-4 h-4" />
+                <span>随堂巩固测验</span>
               </button>
             </div>
           </div>

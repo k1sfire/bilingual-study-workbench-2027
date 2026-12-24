@@ -11,6 +11,7 @@ import { GoalDashboard } from './components/layout/GoalDashboard';
 import { DailyProgressOrb } from './components/layout/DailyProgressOrb';
 import { ToastContainer } from './components/common/ToastContainer';
 import { Modal } from './components/common/Modal';
+import { PostStudyQuizModal } from './components/common/PostStudyQuizModal';
 import { TodayView } from './components/today/TodayView';
 import { FlashcardsView } from './components/flashcards/FlashcardsView';
 import { RoadmapView } from './components/roadmap/RoadmapView';
@@ -43,6 +44,7 @@ export default function App() {
   });
   const [pendingGhConfig, setPendingGhConfig] = useState(null);
   const [scannerOpen, setScannerOpen] = useState(false);
+  const [quizContext, setQuizContext] = useState(null);
 
   const openImportPreview = useCallback((payload, sourceLabel = '同步数据') => {
     setPendingImport({ open: true, payload, sourceLabel });
@@ -200,7 +202,7 @@ export default function App() {
         pendingMistakesCount={pendingMistakesCount}
       />
 
-      <main className="flex-1 max-w-6xl w-full mx-auto px-3.5 sm:px-4 pt-4 pb-24 md:pb-10 space-y-5">
+      <main className="flex-1 max-w-6xl w-full mx-auto px-3.5 sm:px-4 pt-[max(0.75rem,env(safe-area-inset-top))] md:pt-4 pb-24 md:pb-10 space-y-5">
         {/* Top Full-Width Check-in Calendar Strip (shown on learning tabs, hidden on Settings for a cleaner menu) */}
         {activeTab !== 'sync' && (
           <GoalDashboard
@@ -224,6 +226,7 @@ export default function App() {
             onNavigateInternal={handleNavigateInternal}
             onAddMistake={store.addMistake}
             onAddCard={srs.addCard}
+            onTriggerPostStudyQuiz={(ctx) => setQuizContext(ctx)}
             addToast={store.addToast}
           />
         )}
@@ -234,6 +237,7 @@ export default function App() {
             srs={srs}
             initialLangFilter={flashcardPreset.lang}
             initialDeckMode={flashcardPreset.mode}
+            onTriggerPostStudyQuiz={(ctx) => setQuizContext(ctx)}
             addToast={store.addToast}
           />
         )}
@@ -304,6 +308,19 @@ export default function App() {
         payload={pendingImport.payload}
         sourceLabel={pendingImport.sourceLabel}
         onConfirm={handleConfirmImport}
+      />
+
+      <PostStudyQuizModal
+        open={Boolean(quizContext)}
+        onClose={() => setQuizContext(null)}
+        context={quizContext}
+        flashcards={store.state.flashcards}
+        onAddMistake={store.addMistake}
+        onOpenGeminiSettings={() => {
+          setSettingsSection('gemini');
+          setActiveTab('sync');
+        }}
+        addToast={store.addToast}
       />
 
       <QrScannerModal

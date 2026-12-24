@@ -1,7 +1,12 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import jsQR from 'jsqr';
-import { Camera, Image as ImageIcon, AlertCircle, RefreshCw } from 'lucide-react';
+import { Camera as CapCamera, CameraResultType, CameraSource } from '@capacitor/camera';
+import { Camera, Image as ImageIcon, AlertCircle, RefreshCw, ShieldCheck } from 'lucide-react';
 import { Modal } from '../common/Modal';
+
+function isNativeAndroidOrIos() {
+  return typeof window !== 'undefined' && Boolean(window.Capacitor?.isNativePlatform?.());
+}
 
 export function QrScannerModal({ open, onClose, onScanSuccess, addToast }) {
   const videoRef = useRef(null);
@@ -43,15 +48,85 @@ export function QrScannerModal({ open, onClose, onScanSuccess, addToast }) {
     [onScanSuccess, onClose, stopCamera]
   );
 
+  const decodeImageSrc = useCallback(
+    (src, revokeAfter = false) => {
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const maxSide = 1400;
+          const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+          const w = Math.max(1, Math.round(img.width * scale));
+          const h = Math.max(1, Math.round(img.height * scale));
+
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d', { willReadFrequently: true });
+          if (!ctx) throw new Error('Canvas unavailable');
+          ctx.drawImage(img, 0, 0, w, h);
+          const imgData = ctx.getImageData(0, 0, w, h);
+          const code = jsQR(imgData.data, imgData.width, imgData.height, {
+            inversionAttempts: 'attemptBoth',
+          });
+
+          if (code && code.data) {
+            finishScan(code.data);
+          } else {
+            addToast?.('未在图片中识别到清晰的二维码，请靠近对焦后重试！', 'warning');
+          }
+        } catch {
+          addToast?.('图片二维码解析失败，请重试', 'error');
+        } finally {
+          if (revokeAfter) URL.revokeObjectURL(src);
+        }
+      };
+      img.onerror = () => {
+        if (revokeAfter) URL.revokeObjectURL(src);
+        addToast?.('无法读取所选图片', 'error');
+      };
+      img.src = src;
+    },
+    [addToast, finishScan]
+  );
+
+  // Explicitly request Android/iOS runtime camera permission before opening WebView video stream
+  const ensureCameraPermission = useCallback(async () => {
+    if (isNativeAndroidOrIos()) {
+      try {
+        const current = await CapCamera.checkPermissions();
+        if (current.camera !== 'granted') {
+          const requested = await CapCamera.requestPermissions({ permissions: ['camera'] });
+          if (requested.camera !== 'granted') {
+            return {
+              granted: false,
+              message:
+                '尚未获得摄像头权限。请点击「申请摄像头权限」或在手机「设置 → 应用 → 2027双语备考 → 权限」中允许相机访问，也可直接用下方「从相册选图识别」。',
+            };
+          }
+        }
+      } catch {
+        // Older APK shell without @capacitor/camera native plugin: continue to getUserMedia fallback
+      }
+    }
+    return { granted: true };
+  }, []);
+
   const startCamera = useCallback(async () => {
     stopCamera();
     handledRef.current = false;
     setCameraState('starting');
     setErrorMsg('');
 
+    const perm = await ensureCameraPermission();
+    if (!perm.granted) {
+      setCameraState('error');
+      setErrorMsg(perm.message);
+      return;
+    }
+
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       setCameraState('error');
-      setErrorMsg('当前环境不支持直接调用实时取景，请使用下方「拍照识别」或「从相册选图识别」。');
+      setErrorMsg('当前环境不支持实时取景，请使用下方「拍照识别」或「从相册选图识别」。');
       return;
     }
 
@@ -105,12 +180,14 @@ export function QrScannerModal({ open, onClose, onScanSuccess, addToast }) {
       setCameraState('error');
       const name = err?.name || '';
       if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
-        setErrorMsg('摄像头权限未授予。可直接点击下方「拍照识别二维码」或「从相册选图」完成配对！');
+        setErrorMsg(
+          '摄像头权限被拒绝。请点击下方「申请摄像头权限」，或在系统应用设置中开启相机权限（也可直接用「从相册选图识别」）。'
+        );
       } else {
         setErrorMsg('无法开启实时摄像头预览，请使用下方「拍照识别」或「从相册选图识别」。');
       }
     }
-  }, [stopCamera, finishScan]);
+  }, [stopCamera, finishScan, ensureCameraPermission]);
 
   useEffect(() => {
     if (open) {
@@ -121,48 +198,37 @@ export function QrScannerModal({ open, onClose, onScanSuccess, addToast }) {
     return () => stopCamera();
   }, [open, startCamera, stopCamera]);
 
+  const handleNativeOrHtmlSnap = async () => {
+    if (isNativeAndroidOrIos()) {
+      try {
+        const perm = await ensureCameraPermission();
+        if (!perm.granted) {
+          addToast?.('请先允许摄像头权限后再拍照识别', 'warning');
+          return;
+        }
+        const photo = await CapCamera.getPhoto({
+          source: CameraSource.Camera,
+          resultType: CameraResultType.DataUrl,
+          quality: 85,
+          allowEditing: false,
+        });
+        if (photo?.dataUrl) {
+          decodeImageSrc(photo.dataUrl, false);
+          return;
+        }
+      } catch {
+        // Fallback to HTML file capture input if user cancelled or plugin missing on old APK
+      }
+    }
+    cameraSnapInputRef.current?.click();
+  };
+
   const handleImageFile = (e) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-
     const url = URL.createObjectURL(file);
-    const img = new Image();
-    img.onload = () => {
-      try {
-        // Scale down huge camera photos for fast accurate QR decoding
-        const maxSide = 1400;
-        const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
-        const w = Math.max(1, Math.round(img.width * scale));
-        const h = Math.max(1, Math.round(img.height * scale));
-
-        const canvas = document.createElement('canvas');
-        canvas.width = w;
-        canvas.height = h;
-        const ctx = canvas.getContext('2d', { willReadFrequently: true });
-        if (!ctx) throw new Error('Canvas unavailable');
-        ctx.drawImage(img, 0, 0, w, h);
-        const imgData = ctx.getImageData(0, 0, w, h);
-        const code = jsQR(imgData.data, imgData.width, imgData.height, {
-          inversionAttempts: 'attemptBoth',
-        });
-
-        if (code && code.data) {
-          finishScan(code.data);
-        } else {
-          addToast?.('未在图片中识别到清晰的二维码，请靠近对焦后重试！', 'warning');
-        }
-      } catch {
-        addToast?.('图片二维码解析失败，请重试', 'error');
-      } finally {
-        URL.revokeObjectURL(url);
-      }
-    };
-    img.onerror = () => {
-      URL.revokeObjectURL(url);
-      addToast?.('无法读取所选图片', 'error');
-    };
-    img.src = url;
+    decodeImageSrc(url, true);
   };
 
   return (
@@ -196,7 +262,7 @@ export function QrScannerModal({ open, onClose, onScanSuccess, addToast }) {
           {cameraState === 'starting' && (
             <div className="text-center text-slate-300 space-y-2 p-4">
               <RefreshCw className="w-7 h-7 animate-spin mx-auto text-emerald-400" />
-              <div className="text-xs">正在启动后置摄像头…</div>
+              <div className="text-xs">正在请求摄像头权限并启动取景…</div>
             </div>
           )}
 
@@ -207,20 +273,20 @@ export function QrScannerModal({ open, onClose, onScanSuccess, addToast }) {
               <button
                 type="button"
                 onClick={startCamera}
-                className="min-h-[38px] px-3.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                className="min-h-[40px] px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold inline-flex items-center gap-1.5"
               >
-                <RefreshCw className="w-3.5 h-3.5" />
-                <span>重试摄像头</span>
+                <ShieldCheck className="w-4 h-4" />
+                <span>申请摄像头权限并重试</span>
               </button>
             </div>
           )}
         </div>
 
-        {/* Fallback: Snap Photo or Pick from Album (works in any Android WebView without extra APK permissions) */}
+        {/* Fallback: Snap Photo or Pick from Album */}
         <div className="grid grid-cols-2 gap-2.5">
           <button
             type="button"
-            onClick={() => cameraSnapInputRef.current?.click()}
+            onClick={handleNativeOrHtmlSnap}
             className="min-h-[46px] px-3 rounded-xl bg-jp hover:bg-jp-dark text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 shadow-sm"
           >
             <Camera className="w-4 h-4" />

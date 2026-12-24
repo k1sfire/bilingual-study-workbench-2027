@@ -10,6 +10,7 @@ import {
   AlertOctagon,
   Search,
   Flag,
+  BookOpenCheck,
 } from 'lucide-react';
 import { previewRatingInterval } from '../../hooks/useSRS';
 import { speakText } from '../../utils/audio';
@@ -23,6 +24,7 @@ export function FlashcardsView({
   srs,
   initialLangFilter = 'all',
   initialDeckMode = 'due',
+  onTriggerPostStudyQuiz,
   addToast,
 }) {
   const [langFilter, setLangFilter] = useState(initialLangFilter);
@@ -37,6 +39,7 @@ export function FlashcardsView({
   const [searchTerm, setSearchTerm] = useState('');
   const [nowTs, setNowTs] = useState(() => Date.now());
   const [sessionReviewed, setSessionReviewed] = useState(0);
+  const [recentWords, setRecentWords] = useState([]);
 
   // Sync external navigation preset (e.g. clicking "攻克顽固词卡" or "复习法语词卡")
   useEffect(() => {
@@ -67,10 +70,25 @@ export function FlashcardsView({
 
   const handleRate = (rating) => {
     if (!currentCard) return;
+    const isLastInQueue = queue.length === 1;
+    const nextWords = [currentCard.front, ...recentWords.filter((w) => w !== currentCard.front)].slice(0, 10);
+    setRecentWords(nextWords);
     srs.reviewCard(currentCard.id, rating);
     setFlipped(false);
-    setSessionReviewed((n) => n + 1);
+    const nextReviewed = sessionReviewed + 1;
+    setSessionReviewed(nextReviewed);
     setNowTs(Date.now());
+
+    // After finishing the entire review queue (or every 15 cards milestone), offer post-study consolidation quiz
+    if (isLastInQueue || nextReviewed === 15) {
+      onTriggerPostStudyQuiz?.({
+        title: `双语词卡复习（刚刷完 ${nextReviewed} 张）`,
+        subtitle: '词卡背完了！要不要趁热做 5 道巩固选择题检验记忆？',
+        lang: langFilter === 'all' ? 'both' : langFilter,
+        recentWords: nextWords,
+        geminiPrompt: `我刚刚背完以下双语词卡：${nextWords.join('、')}。请针对这些词和对应语法给我出 5 道巩固选择题，我答完后再批改解析！`,
+      });
+    }
   };
 
   // Keyboard shortcuts: Space to flip, 1-4 to rate when flipped
@@ -204,9 +222,29 @@ export function FlashcardsView({
             ))}
           </div>
 
-          <div className="text-xs text-slate-500 dark:text-slate-400">
-            本次已刷 <strong className="text-slate-900 dark:text-white">{sessionReviewed}</strong> 张 ·
-            当前队列剩余 <strong className="text-jp">{queue.length}</strong> 张
+          <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+            <span>
+              本次已刷 <strong className="text-slate-900 dark:text-white">{sessionReviewed}</strong> 张 ·
+              当前队列剩余 <strong className="text-jp">{queue.length}</strong> 张
+            </span>
+            {sessionReviewed >= 1 && onTriggerPostStudyQuiz && (
+              <button
+                type="button"
+                onClick={() =>
+                  onTriggerPostStudyQuiz({
+                    title: `词卡复习自测（已刷 ${sessionReviewed} 张）`,
+                    subtitle: '检验刚刚背过的词条掌握度，答错可一键收入错题本',
+                    lang: langFilter === 'all' ? 'both' : langFilter,
+                    recentWords,
+                    geminiPrompt: `我刚刚复习了这些双语词卡：${recentWords.join('、')}。请给我出 5 道巩固选择题检验掌握情况。`,
+                  })
+                }
+                className="min-h-[34px] px-2.5 rounded-lg bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 text-fr dark:text-blue-300 font-semibold inline-flex items-center gap-1 hover:bg-blue-100"
+              >
+                <BookOpenCheck className="w-3.5 h-3.5" />
+                <span>巩固测验</span>
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -294,6 +332,23 @@ export function FlashcardsView({
                   : '你已完成该筛选条件下的全部待复习卡片。可以切换语种、进入「词库管理」预览全量词卡，或批量导入新词。'}
               </p>
               <div className="pt-2 flex flex-wrap justify-center gap-2">
+                {onTriggerPostStudyQuiz && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onTriggerPostStudyQuiz({
+                        title: `词卡通关巩固测验`,
+                        subtitle: '本轮词卡已全部清空！来做 5 道巩固题锁死记忆吧',
+                        lang: langFilter === 'all' ? 'both' : langFilter,
+                        recentWords,
+                      })
+                    }
+                    className="min-h-[44px] px-4 rounded-xl bg-fr hover:bg-fr-dark text-white text-sm font-semibold inline-flex items-center gap-1.5 shadow-sm"
+                  >
+                    <BookOpenCheck className="w-4 h-4" />
+                    <span>做 5 道巩固题检验</span>
+                  </button>
+                )}
                 {deckMode !== 'due' && (
                   <button
                     type="button"

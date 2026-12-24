@@ -5,13 +5,11 @@ import {
   Timer,
   ExternalLink,
   PlayCircle,
-  Sparkles,
   Plus,
   Trash2,
   ArrowRightCircle,
 } from 'lucide-react';
 import { isEmbeddableVideoUrl } from '../../utils/youtube';
-import { launchGeminiWithPrompt } from '../../utils/storage';
 import { Modal } from '../common/Modal';
 
 export function TaskCard({
@@ -25,7 +23,6 @@ export function TaskCard({
   onNavigateInternal,
   onAddResource,
   onRemoveResource,
-  addToast,
 }) {
   const [addResOpen, setAddResOpen] = useState(false);
   const [resLabel, setResLabel] = useState('');
@@ -183,12 +180,12 @@ export function TaskCard({
           </div>
         </div>
 
-        {/* Bottom Action Row: Action 2 (Focus Timer) & Action 4 (Ask Gemini) */}
+        {/* Bottom Action Row: Action 2 (Focus Timer) */}
         <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-slate-100 dark:border-slate-800">
           <button
             type="button"
             onClick={() => onStartTimer(task)}
-            className={`min-h-[44px] flex-1 sm:flex-none px-4 rounded-xl text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-colors ${
+            className={`min-h-[44px] w-full sm:w-auto px-4 rounded-xl text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-colors ${
               isActiveTimer
                 ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900'
                 : task.lang === 'fr'
@@ -198,15 +195,6 @@ export function TaskCard({
           >
             <Timer className="w-4 h-4" />
             <span>{isActiveTimer ? '当前计时时段' : `启动 ${task.minutes}m 专注计时`}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => launchGeminiWithPrompt(task.geminiPrompt, addToast)}
-            className="min-h-[44px] flex-1 sm:flex-none px-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center justify-center gap-1.5 transition-colors"
-          >
-            <Sparkles className="w-4 h-4 text-fr" />
-            <span>问 Gemini</span>
           </button>
         </div>
       </div>
