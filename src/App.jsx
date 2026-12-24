@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import LZString from 'lz-string';
 import { useStudyStore } from './hooks/useStudyStore';
 import { useSRS } from './hooks/useSRS';
@@ -179,7 +179,7 @@ export default function App() {
     } else if (target === 'sync') {
       setActiveTab('sync');
     }
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
   }, []);
 
   const handleConfirmImport = (mode) => {
@@ -198,21 +198,31 @@ export default function App() {
     scannerOpen ||
     Boolean(pendingGhConfig);
 
-  const { swipeState, bindSwipeHandlers } = useSwipeNavigation({
+  const mainRef = useRef(null);
+
+  const { indicator, enterAnim } = useSwipeNavigation({
+    containerRef: mainRef,
     tabs: NAV_ITEMS,
     activeTab,
     disabled: hasOpenModal,
     canSwipeBackSubpage: activeTab === 'sync' && Boolean(settingsSection),
     onSwipeBackSubpage: () => {
       setSettingsSection(null);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
     },
     onSelectTab: (nextTab) => {
       setActiveTab(nextTab);
       setSettingsSection(null);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
     },
   });
+
+  const enterAnimClass =
+    enterAnim.direction === 'from-right'
+      ? 'animate-tab-from-right'
+      : enterAnim.direction === 'from-left'
+      ? 'animate-tab-from-left'
+      : '';
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col overflow-x-clip">
@@ -235,29 +245,10 @@ export default function App() {
       />
 
       <main
-        {...bindSwipeHandlers}
-        style={
-          swipeState.offsetX !== 0
-            ? { transform: `translateX(${swipeState.offsetX}px)` }
-            : undefined
-        }
-        className={`flex-1 max-w-6xl w-full mx-auto px-3.5 sm:px-4 pt-[max(0.75rem,env(safe-area-inset-top))] md:pt-4 pb-24 md:pb-10 space-y-5 ${
-          swipeState.active ? 'transition-none' : 'transition-transform duration-200 ease-out'
-        }`}
+        ref={mainRef}
+        className="flex-1 max-w-6xl w-full mx-auto px-3.5 sm:px-4 pt-[max(0.75rem,env(safe-area-inset-top))] md:pt-4 pb-24 md:pb-10"
       >
-        {/* Mobile Swipe Edge Indicator Pill */}
-        {swipeState.targetLabel && (
-          <div
-            aria-hidden="true"
-            className={`md:hidden fixed top-1/2 -translate-y-1/2 z-40 pointer-events-none px-3 py-1.5 rounded-full bg-slate-900/85 dark:bg-white/90 text-white dark:text-slate-900 text-xs font-semibold shadow-lg backdrop-blur-sm ${
-              swipeState.direction === 'prev' ? 'left-3' : 'right-3'
-            }`}
-          >
-            {swipeState.direction === 'prev'
-              ? `← ${swipeState.targetLabel}`
-              : `${swipeState.targetLabel} →`}
-          </div>
-        )}
+        <div key={enterAnim.seq} className={`space-y-5 ${enterAnimClass}`}>
         {/* Top Full-Width Check-in Calendar Strip (shown on Today & Roadmap; hidden on Flashcards, Mistakes & Settings) */}
         {activeTab !== 'sync' && activeTab !== 'flashcards' && activeTab !== 'mistakes' && (
           <GoalDashboard
@@ -342,14 +333,27 @@ export default function App() {
             addToast={store.addToast}
           />
         )}
+        </div>
       </main>
+
+      {/* Viewport-Fixed Mobile Swipe Edge Indicator Pill (outside transformed main) */}
+      {indicator.label && (
+        <div
+          aria-hidden="true"
+          className={`md:hidden fixed top-1/2 -translate-y-1/2 z-40 pointer-events-none px-3.5 py-1.5 rounded-full bg-slate-900/85 dark:bg-white/90 text-white dark:text-slate-900 text-xs font-semibold shadow-lg backdrop-blur-sm ${
+            indicator.direction === 'prev' ? 'left-3' : 'right-3'
+          }`}
+        >
+          {indicator.direction === 'prev' ? `← ${indicator.label}` : `${indicator.label} →`}
+        </div>
+      )}
 
       <MobileNav
         activeTab={activeTab}
         onTabChange={(tab) => {
           setActiveTab(tab);
           setSettingsSection(null);
-          window.scrollTo({ top: 0, behavior: 'smooth' });
+          window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
         }}
         dueCount={srs.stats.dueCount}
         pendingMistakesCount={pendingMistakesCount}
@@ -361,7 +365,7 @@ export default function App() {
         activeTab={activeTab}
         onJumpToday={() => {
           setActiveTab('today');
-          window.scrollTo({ top: 0, behavior: 'smooth' });
+          window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
         }}
       />
 
