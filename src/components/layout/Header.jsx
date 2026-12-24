@@ -4,7 +4,7 @@ import {
   Layers,
   Map as MapIcon,
   BookMarked,
-  BellRing,
+  Settings,
   Sun,
   Moon,
 } from 'lucide-react';
@@ -15,12 +15,13 @@ export const NAV_ITEMS = [
   { id: 'flashcards', label: '词卡', fullLabel: '双语 SRS 词卡', icon: Layers },
   { id: 'roadmap', label: '路线', fullLabel: '2027 路线与统计', icon: MapIcon },
   { id: 'mistakes', label: '错题', fullLabel: '双语错题本', icon: BookMarked },
-  { id: 'sync', label: '同步与提醒', fullLabel: '同步与提醒', icon: BellRing },
+  { id: 'sync', label: '设置', fullLabel: '设置', icon: Settings },
 ];
 
 export function Header({
   activeTab,
   onTabChange,
+  onOpenCloudSync,
   theme,
   onToggleTheme,
   cloudSync,
@@ -94,7 +95,10 @@ export function Header({
 
         {/* Right utilities */}
         <div className="flex items-center gap-2">
-          <SyncStatusBadge cloudSync={cloudSync} onClick={() => onTabChange('sync')} />
+          <SyncStatusBadge
+            cloudSync={cloudSync}
+            onClick={() => (onOpenCloudSync ? onOpenCloudSync() : onTabChange('sync'))}
+          />
           <button
             type="button"
             onClick={onToggleTheme}

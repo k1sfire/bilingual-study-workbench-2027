@@ -30,6 +30,7 @@ export default function App() {
   });
 
   const [activeTab, setActiveTab] = useState('today');
+  const [settingsSection, setSettingsSection] = useState(null);
   const [dayMode, setDayMode] = useState(() => (new Date().getDay() === 0 ? 'sunday' : 'weekday'));
   const [flashcardPreset, setFlashcardPreset] = useState({ lang: 'all', mode: 'due' });
 
@@ -127,7 +128,14 @@ export default function App() {
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col">
       <Header
         activeTab={activeTab}
-        onTabChange={setActiveTab}
+        onTabChange={(tab) => {
+          setActiveTab(tab);
+          if (tab !== 'sync') setSettingsSection(null);
+        }}
+        onOpenCloudSync={() => {
+          setSettingsSection('cloud');
+          setActiveTab('sync');
+        }}
         theme={store.state.settings.theme}
         onToggleTheme={store.toggleTheme}
         cloudSync={cloudSync}
@@ -136,12 +144,14 @@ export default function App() {
       />
 
       <main className="flex-1 max-w-6xl w-full mx-auto px-3.5 sm:px-4 pt-4 pb-24 md:pb-10 space-y-5">
-        {/* Top Full-Width Check-in Calendar Strip */}
-        <GoalDashboard
-          metrics={store.metrics}
-          dailyLogs={store.state.dailyLogs}
-          onUpdateDailyLog={store.updateDailyLog}
-        />
+        {/* Top Full-Width Check-in Calendar Strip (shown on learning tabs, hidden on Settings for a cleaner menu) */}
+        {activeTab !== 'sync' && (
+          <GoalDashboard
+            metrics={store.metrics}
+            dailyLogs={store.state.dailyLogs}
+            onUpdateDailyLog={store.updateDailyLog}
+          />
+        )}
 
         {/* Active Tab View */}
         {activeTab === 'today' && (
@@ -197,6 +207,9 @@ export default function App() {
             state={store.state}
             reminder={reminder}
             cloudSync={cloudSync}
+            theme={store.state.settings.theme}
+            onToggleTheme={store.toggleTheme}
+            initialSection={settingsSection}
             onUpdateReminderItem={store.updateReminderItem}
             onUpdateWebhookUrl={store.updateWebhookUrl}
             onPreviewImport={openImportPreview}
@@ -275,6 +288,7 @@ export default function App() {
                     autoSync: true,
                   });
                   setPendingGhConfig(null);
+                  setSettingsSection('cloud');
                   setActiveTab('sync');
                   store.addToast('配对成功！正在自动从 GitHub 私有仓库拉取最新进度…', 'success');
                 }}
