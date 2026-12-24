@@ -55,10 +55,13 @@ export function CloudSyncPanel({ cloudSync, addToast }) {
         autoSync: true,
       };
       const compressed = LZString.compressToEncodedURIComponent(JSON.stringify(pairPayload));
-      const base =
-        typeof window !== 'undefined'
-          ? `${window.location.origin}${window.location.pathname}`
-          : '';
+      const isNative =
+        typeof window !== 'undefined' && Boolean(window.Capacitor?.isNativePlatform?.());
+      const base = isNative
+        ? 'https://k1sfire.github.io/bilingual-study-workbench-2027/'
+        : typeof window !== 'undefined'
+        ? `${window.location.origin}${window.location.pathname}`
+        : 'https://k1sfire.github.io/bilingual-study-workbench-2027/';
       return `${base}#ghcfg=${compressed}`;
     } catch {
       return '';
@@ -233,8 +236,35 @@ export function CloudSyncPanel({ cloudSync, addToast }) {
             <input
               type="password"
               value={config.githubToken}
-              onChange={(e) => updateConfig({ githubToken: e.target.value })}
-              placeholder="github_pat_xxxxxxxxxxxxxxxxxxxxxxxx"
+              onChange={(e) => {
+                const raw = e.target.value.trim();
+                const ghcfgIdx = raw.indexOf('#ghcfg=');
+                if (ghcfgIdx !== -1) {
+                  try {
+                    const decoded = LZString.decompressFromEncodedURIComponent(
+                      raw.slice(ghcfgIdx + 7).trim()
+                    );
+                    const cfg = JSON.parse(decoded || '');
+                    if (cfg?.githubToken) {
+                      updateConfig({
+                        provider: 'github',
+                        githubOwner: cfg.githubOwner || config.githubOwner,
+                        githubRepo: cfg.githubRepo || config.githubRepo,
+                        githubBranch: cfg.githubBranch || 'main',
+                        githubPath: cfg.githubPath || 'study-sync.json',
+                        githubToken: cfg.githubToken,
+                        autoSync: true,
+                      });
+                      addToast?.('已识别手机配对链接，自动填入同步配置！', 'success');
+                      return;
+                    }
+                  } catch {
+                    // fall through to normal token input
+                  }
+                }
+                updateConfig({ githubToken: e.target.value });
+              }}
+              placeholder="粘贴 github_pat_... 或直接粘贴电脑端生成的 #ghcfg= 配对链接"
               className="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500"
             />
           </div>

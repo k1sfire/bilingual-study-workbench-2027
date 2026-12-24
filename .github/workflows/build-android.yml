@@ -1,0 +1,103 @@
+name: Build Android APK
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'src/**'
+      - 'public/**'
+      - 'index.html'
+      - 'package.json'
+      - 'capacitor.config.json'
+      - '.github/workflows/build-android.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-apk
+  cancel-in-progress: true
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build web bundle
+        run: npm run build
+
+      - name: Initialize Capacitor Android project
+        run: npx cap add android
+
+      - name: Apply custom app icons
+        run: |
+          for dir in android/app/src/main/res/mipmap-*; do
+            if [ -d "$dir" ]; then
+              if [[ "$dir" == *"xxxhdpi"* || "$dir" == *"xxhdpi"* ]]; then
+                cp public/icons/icon-512.png "$dir/ic_launcher.png"
+                cp public/icons/icon-512.png "$dir/ic_launcher_round.png"
+                cp public/icons/icon-512.png "$dir/ic_launcher_foreground.png"
+              elif [[ "$dir" != *"anydpi"* ]]; then
+                cp public/icons/icon-192.png "$dir/ic_launcher.png"
+                cp public/icons/icon-192.png "$dir/ic_launcher_round.png"
+                cp public/icons/icon-192.png "$dir/ic_launcher_foreground.png"
+              fi
+            fi
+          done
+
+      - name: Sync Capacitor assets
+        run: npx cap sync android
+
+      - name: Build signed debug APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Prepare APK output
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk 2027-bilingual-study-workbench.apk
+          ls -lh 2027-bilingual-study-workbench.apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: 2027-bilingual-study-workbench-apk
+          path: 2027-bilingual-study-workbench.apk
+
+      - name: Publish APK to GitHub Releases
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          NOTES="### 2027 双语备考工作台 Android App（最新构建）
+
+          - 直接点击下方 **2027-bilingual-study-workbench.apk** 下载安装到安卓手机（如提示未知来源，允许安装即可）。
+          - 支持离线秒开、内置 40 张双语 SRS 词卡、打卡日历、悬浮进度球、错题本与手机提醒。
+          - 打开 App 后进入「同步与提醒」，粘贴 GitHub Token 或电脑端生成的配对链接即可通过私有仓库 \`k1sfire/bilingual-study-data\` 与电脑自动同步。"
+          if gh release view android-latest >/dev/null 2>&1; then
+            gh release upload android-latest 2027-bilingual-study-workbench.apk --clobber
+            gh release edit android-latest --notes "$NOTES"
+          else
+            gh release create android-latest 2027-bilingual-study-workbench.apk \
+              --title "2027 双语备考工作台 Android App" \
+              --notes "$NOTES"
+          fi

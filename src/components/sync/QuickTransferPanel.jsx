@@ -13,10 +13,13 @@ export function QuickTransferPanel({ state, onPreviewImport, addToast }) {
   const { compressedCode, directUrl, canRenderQr, qrValue } = useMemo(() => {
     try {
       const code = encodeCompactSyncCode(state);
-      const base =
-        typeof window !== 'undefined'
-          ? `${window.location.origin}${window.location.pathname}`
-          : '';
+      const isNative =
+        typeof window !== 'undefined' && Boolean(window.Capacitor?.isNativePlatform?.());
+      const base = isNative
+        ? 'https://k1sfire.github.io/bilingual-study-workbench-2027/'
+        : typeof window !== 'undefined'
+        ? `${window.location.origin}${window.location.pathname}`
+        : 'https://k1sfire.github.io/bilingual-study-workbench-2027/';
       const url = `${base}#sync=${code}`;
       const fitsUrlInQr = url.length <= MAX_QR_URL_LENGTH;
       const fitsCodeInQr = code.length <= MAX_QR_URL_LENGTH;
