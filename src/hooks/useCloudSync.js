@@ -29,10 +29,10 @@ create policy "Allow public update on study_sync"
 
 const DEFAULT_CONFIG = {
   provider: 'github', // 'github' | 'supabase'
-  // GitHub Private Repo Sync (isolated branch: sync-data)
+  // GitHub Private Data Repo Sync (dedicated private repo keeps personal logs private even if code repo is public)
   githubOwner: 'k1sfire',
-  githubRepo: 'bilingual-study-workbench-2027',
-  githubBranch: 'sync-data',
+  githubRepo: 'bilingual-study-data',
+  githubBranch: 'main',
   githubPath: 'study-sync.json',
   githubToken: '',
   // Supabase REST API Sync
@@ -154,9 +154,17 @@ export function useCloudSync({ state, localMutationCount, applyRemoteState, addT
     const inferredProvider =
       saved.provider ||
       (saved.supabaseUrl && saved.anonKey && saved.syncId ? 'supabase' : 'github');
+    // Auto-migrate legacy unconfigured default pointing at the public code repo -> private data repo
+    const isLegacyDefault =
+      saved.githubRepo === 'bilingual-study-workbench-2027' &&
+      saved.githubBranch === 'sync-data' &&
+      !saved.githubToken;
     return {
       ...DEFAULT_CONFIG,
       ...saved,
+      ...(isLegacyDefault
+        ? { githubRepo: 'bilingual-study-data', githubBranch: 'main' }
+        : {}),
       provider: inferredProvider,
     };
   });
@@ -203,7 +211,7 @@ export function useCloudSync({ state, localMutationCount, applyRemoteState, addT
       if (config.provider === 'github') {
         const owner = String(config.githubOwner || '').trim();
         const repo = String(config.githubRepo || '').trim();
-        const branch = String(config.githubBranch || 'sync-data').trim();
+        const branch = String(config.githubBranch || 'main').trim();
         const path = String(config.githubPath || 'study-sync.json').trim();
         const token = String(config.githubToken || '').trim();
 
@@ -327,7 +335,7 @@ export function useCloudSync({ state, localMutationCount, applyRemoteState, addT
       if (config.provider === 'github') {
         const owner = String(config.githubOwner || '').trim();
         const repo = String(config.githubRepo || '').trim();
-        const branch = String(config.githubBranch || 'sync-data').trim();
+        const branch = String(config.githubBranch || 'main').trim();
         const path = String(config.githubPath || 'study-sync.json').trim();
         const token = String(config.githubToken || '').trim();
 

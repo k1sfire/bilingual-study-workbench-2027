@@ -1,5 +1,5 @@
-const CACHE_NAME = 'bilingual-workbench-2027-v1';
-const CORE_ASSETS = ['/', '/index.html', '/manifest.json', '/icons/icon.svg', '/icons/icon-192.png'];
+const CACHE_NAME = 'bilingual-workbench-2027-v2';
+const CORE_ASSETS = ['./', './index.html', './manifest.json', './icons/icon.svg', './icons/icon-192.png'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -21,7 +21,7 @@ self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
-  // Skip cross-origin APIs (Supabase, Bark, YouTube, etc.)
+  // Skip cross-origin APIs (GitHub API, Supabase, Bark, YouTube, etc.)
   if (url.origin !== self.location.origin) return;
 
   event.respondWith(
@@ -33,7 +33,7 @@ self.addEventListener('fetch', (event) => {
         }
         return response;
       })
-      .catch(() => caches.match(request).then((cached) => cached || caches.match('/index.html')))
+      .catch(() => caches.match(request).then((cached) => cached || caches.match('./index.html')))
   );
 });
 
@@ -44,7 +44,7 @@ self.addEventListener('notificationclick', (event) => {
       for (const client of clients) {
         if ('focus' in client) return client.focus();
       }
-      if (self.clients.openWindow) return self.clients.openWindow('/');
+      if (self.clients.openWindow) return self.clients.openWindow(self.registration.scope || './');
     })
   );
 });

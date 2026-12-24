@@ -46,8 +46,8 @@ export function useReminder(reminderSettings, addToast) {
           if (reg && typeof reg.showNotification === 'function') {
             await reg.showNotification(title, {
               body,
-              icon: '/icons/icon-192.png',
-              badge: '/icons/icon-192.png',
+              icon: './icons/icon-192.png',
+              badge: './icons/icon-192.png',
               tag: 'bilingual-study-reminder',
               renotify: true,
             });
@@ -56,7 +56,7 @@ export function useReminder(reminderSettings, addToast) {
         }
         new Notification(title, {
           body,
-          icon: '/icons/icon-192.png',
+          icon: './icons/icon-192.png',
         });
         return true;
       } catch (err) {

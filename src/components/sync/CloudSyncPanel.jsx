@@ -101,7 +101,7 @@ export function CloudSyncPanel({ cloudSync, addToast }) {
             <span>双端自动云同步</span>
           </h3>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            支持直连你的 GitHub 私有仓库（独立 <code className="px-1 rounded bg-slate-100 dark:bg-slate-800">sync-data</code> 分支，全年静默同步）或 Supabase 数据库。
+            直连你的独立私有数据仓库（<code className="px-1 rounded bg-slate-100 dark:bg-slate-800">{config.githubOwner}/{config.githubRepo}</code>），与公开代码仓库完全隔离，全年静默自动同步。
           </p>
         </div>
         <button
@@ -192,7 +192,7 @@ export function CloudSyncPanel({ cloudSync, addToast }) {
               </div>
               <div>
                 <label className="block text-[11px] font-semibold text-slate-500 mb-1">
-                  数据分支（独立不触发构建）
+                  数据分支
                 </label>
                 <input
                   type="text"
@@ -387,24 +387,24 @@ export function CloudSyncPanel({ cloudSync, addToast }) {
                 <strong>Expiration</strong> 选 <code>Custom（1 年）</code> 或 <code>No expiration</code>。
               </li>
               <li>
-                <strong>Repository access</strong> 选择 <strong>Only select repositories</strong>，仅勾选{' '}
+                <strong>Repository access</strong> 选择 <strong>Only select repositories</strong>，在下拉框中仅勾选私有数据仓库{' '}
                 <code>
                   {config.githubOwner}/{config.githubRepo}
                 </code>
                 。
               </li>
               <li>
-                展开下方 <strong>Permissions → Repository permissions</strong>，找到{' '}
-                <strong>Contents</strong> 设为 <strong>Read and write</strong>，滑到底部点击{' '}
-                <strong>Generate token</strong> 并复制粘贴到本页即可！
+                往下找到 <strong>Permissions</strong> 区域，点击 <strong>+ Add permissions</strong> 按钮，搜索并勾选{' '}
+                <strong>Contents</strong>；然后在下方出现的 <code>Contents</code> 行右侧把权限改为{' '}
+                <strong>Read and write</strong>，滑到底部点击绿色 <strong>Generate token</strong> 并复制粘贴到本页即可！
               </li>
             </ol>
 
             <div className="rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 p-3 text-xs text-emerald-800 dark:text-emerald-200 flex items-start gap-2">
               <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5" />
               <span>
-                你的学习数据会保存在独立私有分支 <code>sync-data</code> 的{' '}
-                <code>study-sync.json</code> 中，不会污染 <code>main</code> 源码分支，也不会触发网站重复构建；Token 仅保存在你自己的浏览器本地存储中。
+                你的学习数据保存在独立的<strong>私有数据仓库</strong> <code>{config.githubOwner}/{config.githubRepo}</code> 的{' '}
+                <code>{config.githubPath}</code> 中，即使网页代码仓库公开部署在 GitHub Pages 上，你的个人进度也 100% 私密；Token 仅保存在你自己的浏览器本地。
               </span>
             </div>
           </div>
