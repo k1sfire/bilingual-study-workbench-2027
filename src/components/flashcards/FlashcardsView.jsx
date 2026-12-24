@@ -10,6 +10,7 @@ export function FlashcardsView({
   initialLangFilter = 'jp',
   initialDeckMode = 'due',
   onTriggerPostStudyQuiz,
+  onOpenMnemonic,
   onOpenDeckSettings,
   addToast,
 }) {
@@ -239,6 +240,7 @@ export function FlashcardsView({
             showFurigana={showFurigana}
             speechRate={speechRate}
             onReport={(c) => setReportingCard(c)}
+            onOpenMnemonic={onOpenMnemonic}
             addToast={addToast}
           />
 

@@ -17,6 +17,7 @@ export function MistakesView({
   onUpdateMistake,
   onDeleteMistake,
   onConvertToCard,
+  onTriggerMistakeDrill,
   addToast,
 }) {
   const [langFilter, setLangFilter] = useState('all');
@@ -34,6 +35,16 @@ export function MistakesView({
   const handleGeminiDrill = (mistake) => {
     const langLabel = mistake.lang === 'jp' ? '日语（目标 JLPT N2）' : '法语（目标 DELF B1）';
     const prompt = `我在学习${langLabel}时整理了下面这条【${mistake.category}】错题：\n\n原句/错题：${mistake.sentence}\n正确解析：${mistake.analysis}\n\n请针对这个易错考点帮我举一反三出 3 道不同场景的强化练习题（选择题或填空题），等我回答后再给我逐题批改！`;
+    if (onTriggerMistakeDrill) {
+      onTriggerMistakeDrill({
+        title: `错题举一反三 · ${mistake.category}`,
+        subtitle: `针对「${mistake.sentence.slice(0, 32)}${mistake.sentence.length > 32 ? '…' : ''}」专项强化`,
+        lang: mistake.lang,
+        mistake,
+        geminiPrompt: prompt,
+      });
+      return;
+    }
     launchGeminiWithPrompt(prompt, addToast);
   };
 

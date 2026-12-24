@@ -36,8 +36,8 @@ const SUBPAGE_META = {
     subtitle: '勾选日语 JLPT 与法语 CEFR 等级，自动筛选刷卡范围',
   },
   gemini: {
-    title: 'AI 课后出题配置',
-    subtitle: '配置免费 Gemini API Key 解锁后台实时生成练习题',
+    title: '内置 Gemini AI 助记与出题',
+    subtitle: '前端直连官方 REST API（无需额外端口），解锁谐音助记与实时出题',
   },
   cloud: {
     title: '云端同步',
@@ -272,7 +272,7 @@ export function SyncReminderView({
           <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 shadow-sm">
             <form onSubmit={handleSaveGemini} className="space-y-4">
               <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 leading-relaxed">
-                完成每个学习时段或背完词卡后，工作台会自动询问是否做巩固题。不填 Key 可直接使用内置 36 道双语精选分级题库；填入免费 Google AI Studio Key 后可在应用内后台实时生成新题。
+                工作台直接通过浏览器调用官方 Gemini REST API，<strong>无需搭建后端或开放本地端口</strong>。不填 Key 可直接使用内置 46 题双语精选库（含五十音专项）与离线记忆拆解；填入免费 Google AI Studio Key 后即可在应用内原生使用「课后实时出题」「词卡谐音场景助记」「错题举一反三」。
               </p>
               <div>
                 <div className="flex items-center justify-between mb-1.5">
@@ -417,11 +417,11 @@ export function SyncReminderView({
           <SettingsMenuRow
             icon={Sparkles}
             iconTone="bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400"
-            title="AI 课后出题配置"
+            title="内置 Gemini AI 助记与出题"
             subtitle={
               hasGeminiKey
-                ? `已配置 ${geminiCfg.model} 后台出题`
-                : '默认自带 36 题精选库 · 可选填免费 Gemini Key'
+                ? `已直连 ${geminiCfg.model} · 支持谐音助记/举一反三/课后出题`
+                : '默认自带 46 题离线库 · 填免费 Key 解锁应用内谐音助记与实时出题'
             }
             badge={
               hasGeminiKey ? (

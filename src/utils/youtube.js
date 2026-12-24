@@ -1,29 +1,60 @@
 /**
- * Parse YouTube or Bilibili URL into an embeddable player descriptor.
+ * Parse YouTube, Bilibili (BV / av / multi-part ?p=), or direct MP4/WebM video URL
+ * into an in-app embeddable player descriptor.
  */
 export function isYouTubeUrl(url = '') {
   return /(?:youtube\.com|youtu\.be)/i.test(url);
 }
 
 export function isBilibiliUrl(url = '') {
-  return /bilibili\.com\/video\/(BV[0-9A-Za-z]+)/i.test(url);
+  return /bilibili\.com\/video\/(?:BV[0-9A-Za-z]+|av\d+)/i.test(url);
+}
+
+export function isDirectVideoUrl(url = '') {
+  return /\.(?:mp4|webm|ogg|m4v)(?:\?.*)?$/i.test(String(url || '').trim());
 }
 
 export function isEmbeddableVideoUrl(url = '') {
-  return isYouTubeUrl(url) || isBilibiliUrl(url);
+  return isYouTubeUrl(url) || isBilibiliUrl(url) || isDirectVideoUrl(url);
 }
 
 export function parseVideoEmbed(url = '') {
   const trimmed = String(url || '').trim();
   if (!trimmed) return { kind: 'none', embedUrl: null, originalUrl: '' };
 
-  // Bilibili BV link
+  // Direct HTML5 video file (.mp4 / .webm)
+  if (isDirectVideoUrl(trimmed)) {
+    return {
+      kind: 'direct-video',
+      embedUrl: trimmed,
+      originalUrl: trimmed,
+    };
+  }
+
+  // Bilibili BV link (supports ?p=2 multi-episode course)
   const biliMatch = trimmed.match(/bilibili\.com\/video\/(BV[0-9A-Za-z]+)/i);
   if (biliMatch) {
+    const pageMatch = trimmed.match(/[?&]p=(\d+)/i);
+    const page = pageMatch ? pageMatch[1] : '1';
     return {
       kind: 'bilibili',
       videoId: biliMatch[1],
-      embedUrl: `https://player.bilibili.com/player.html?bvid=${biliMatch[1]}&high_quality=1&danmaku=0`,
+      page,
+      embedUrl: `https://player.bilibili.com/player.html?bvid=${biliMatch[1]}&page=${page}&high_quality=1&danmaku=0`,
+      originalUrl: trimmed,
+    };
+  }
+
+  // Bilibili av link
+  const biliAvMatch = trimmed.match(/bilibili\.com\/video\/av(\d+)/i);
+  if (biliAvMatch) {
+    const pageMatch = trimmed.match(/[?&]p=(\d+)/i);
+    const page = pageMatch ? pageMatch[1] : '1';
+    return {
+      kind: 'bilibili',
+      videoId: `av${biliAvMatch[1]}`,
+      page,
+      embedUrl: `https://player.bilibili.com/player.html?aid=${biliAvMatch[1]}&page=${page}&high_quality=1&danmaku=0`,
       originalUrl: trimmed,
     };
   }

@@ -12,6 +12,7 @@ import { DailyProgressOrb } from './components/layout/DailyProgressOrb';
 import { ToastContainer } from './components/common/ToastContainer';
 import { Modal } from './components/common/Modal';
 import { PostStudyQuizModal } from './components/common/PostStudyQuizModal';
+import { GeminiMnemonicModal } from './components/common/GeminiMnemonicModal';
 import { TodayView } from './components/today/TodayView';
 import { FlashcardsView } from './components/flashcards/FlashcardsView';
 import { RoadmapView } from './components/roadmap/RoadmapView';
@@ -45,6 +46,7 @@ export default function App() {
   const [pendingGhConfig, setPendingGhConfig] = useState(null);
   const [scannerOpen, setScannerOpen] = useState(false);
   const [quizContext, setQuizContext] = useState(null);
+  const [mnemonicCard, setMnemonicCard] = useState(null);
 
   const openImportPreview = useCallback((payload, sourceLabel = '同步数据') => {
     setPendingImport({ open: true, payload, sourceLabel });
@@ -238,6 +240,7 @@ export default function App() {
             initialLangFilter={flashcardPreset.lang}
             initialDeckMode={flashcardPreset.mode}
             onTriggerPostStudyQuiz={(ctx) => setQuizContext(ctx)}
+            onOpenMnemonic={(card) => setMnemonicCard(card)}
             onOpenDeckSettings={() => {
               setSettingsSection('deck');
               setActiveTab('sync');
@@ -263,6 +266,7 @@ export default function App() {
             onUpdateMistake={store.updateMistake}
             onDeleteMistake={store.deleteMistake}
             onConvertToCard={store.convertMistakeToCard}
+            onTriggerMistakeDrill={(ctx) => setQuizContext(ctx)}
             addToast={store.addToast}
           />
         )}
@@ -323,6 +327,17 @@ export default function App() {
         context={quizContext}
         flashcards={store.state.flashcards}
         onAddMistake={store.addMistake}
+        onOpenGeminiSettings={() => {
+          setSettingsSection('gemini');
+          setActiveTab('sync');
+        }}
+        addToast={store.addToast}
+      />
+
+      <GeminiMnemonicModal
+        open={Boolean(mnemonicCard)}
+        onClose={() => setMnemonicCard(null)}
+        card={mnemonicCard}
         onOpenGeminiSettings={() => {
           setSettingsSection('gemini');
           setActiveTab('sync');

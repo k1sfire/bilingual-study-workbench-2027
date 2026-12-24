@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { X, ExternalLink, Video, BookMarked, Layers, Play } from 'lucide-react';
+import { X, ExternalLink, Video, BookMarked, Layers, Play, Pin } from 'lucide-react';
 import { parseVideoEmbed } from '../../utils/youtube';
 
 export function VideoDrawer({
@@ -7,6 +7,8 @@ export function VideoDrawer({
   onClose,
   resource,
   defaultLang = 'jp',
+  activeStageHint = '',
+  onPinToTask,
   onAddMistake,
   onAddCard,
   addToast,
@@ -124,44 +126,82 @@ export function VideoDrawer({
           {parsed.embedUrl ? (
             <div className="space-y-2">
               <div className="relative w-full aspect-video rounded-2xl overflow-hidden bg-slate-950 border border-slate-200 dark:border-slate-800 shadow-inner">
-                <iframe
-                  src={parsed.embedUrl}
-                  title={resource?.label || '嵌入式学习视频'}
-                  className="w-full h-full"
-                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                  allowFullScreen
-                />
+                {parsed.kind === 'direct-video' ? (
+                  <video
+                    src={parsed.embedUrl}
+                    controls
+                    playsInline
+                    className="w-full h-full"
+                  />
+                ) : (
+                  <iframe
+                    src={parsed.embedUrl}
+                    title={resource?.label || '嵌入式学习视频'}
+                    className="w-full h-full"
+                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                    allowFullScreen
+                  />
+                )}
               </div>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                已启用无追踪内嵌模式播放。若网络受限或视频禁止外嵌，可点击右上角「新标签打开」。
-              </p>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  {parsed.kind === 'bilibili'
+                    ? `B站内嵌播放器已就绪（${parsed.videoId}${parsed.page && parsed.page !== '1' ? ` · P${parsed.page}` : ''}，国内直连无需代理）。`
+                    : parsed.kind === 'direct-video'
+                    ? '原生视频播放器已就绪。'
+                    : 'YouTube 无追踪内嵌模式已就绪（若网络受限可点右上角新标签打开）。'}
+                </p>
+                {onPinToTask && activeUrl && activeUrl !== resource?.url && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const defaultName =
+                        parsed.kind === 'bilibili'
+                          ? `B站网课 ${parsed.videoId}${parsed.page && parsed.page !== '1' ? ` P${parsed.page}` : ''}`
+                          : '我的收藏网课视频';
+                      onPinToTask(defaultName, activeUrl);
+                      addToast?.('已固定到今日任务资源栏，下次一键内嵌播放！', 'success');
+                    }}
+                    className="min-h-[32px] px-2.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-[11px] font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 shrink-0"
+                  >
+                    <Pin className="w-3 h-3" />
+                    <span>固定到今日任务</span>
+                  </button>
+                )}
+              </div>
             </div>
           ) : (
             <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950/60 p-5 space-y-3">
               <div className="text-sm font-semibold text-slate-800 dark:text-slate-200">
-                当前链接为频道主页（YouTube 频道页限制直接 iframe 嵌入）
+                粘贴任意单集视频链接，即可在本页直接内嵌播放
               </div>
               <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-                你可以先点击下方按钮打开频道挑选今天要学的单集视频，然后把单集视频链接（支持 YouTube
-                <code className="mx-1 px-1 py-0.5 rounded bg-slate-200/70 dark:bg-slate-800">
-                  watch?v=
-                </code>
-                /
-                <code className="mx-1 px-1 py-0.5 rounded bg-slate-200/70 dark:bg-slate-800">
-                  youtu.be/
-                </code>
-                或 B站 <code className="px-1 py-0.5 rounded bg-slate-200/70 dark:bg-slate-800">BV号</code>
-                ）粘贴到下方，即可立即在本页内嵌播放并边看边记！
+                支持 <strong>B站单集/分P课程</strong>（<code className="px-1 py-0.5 rounded bg-slate-200/70 dark:bg-slate-800">bilibili.com/video/BV...</code>，国内直连秒播）、<strong>YouTube 单集/播放列表</strong>（<code className="px-1 py-0.5 rounded bg-slate-200/70 dark:bg-slate-800">watch?v=</code> / <code className="px-1 py-0.5 rounded bg-slate-200/70 dark:bg-slate-800">youtu.be/</code>）以及 <strong>MP4 视频直链</strong>。注：YouTube 频道主页限制 iframe 嵌入，挑选单集后粘贴下方即可。
               </p>
-              <a
-                href={activeUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="min-h-[44px] inline-flex items-center gap-2 px-4 rounded-xl bg-jp hover:bg-jp-dark text-white text-sm font-semibold shadow-sm"
-              >
-                <ExternalLink className="w-4 h-4" />
-                <span>打开「{resource?.label}」挑选单集视频</span>
-              </a>
+              <div className="flex flex-wrap gap-2">
+                {activeUrl && (
+                  <a
+                    href={activeUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="min-h-[40px] inline-flex items-center gap-1.5 px-3.5 rounded-xl bg-jp hover:bg-jp-dark text-white text-xs font-semibold shadow-sm"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    <span>打开「{resource?.label || '视频源'}」选课</span>
+                  </a>
+                )}
+                <a
+                  href={`https://search.bilibili.com/all?keyword=${encodeURIComponent(
+                    activeStageHint || (lang === 'fr' ? '法语零基础入门 语法' : '日语五十音图 零基础')
+                  )}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="min-h-[40px] inline-flex items-center gap-1.5 px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
+                >
+                  <ExternalLink className="w-3.5 h-3.5 text-fr" />
+                  <span>去 B站找本阶段网课</span>
+                </a>
+              </div>
             </div>
           )}
 

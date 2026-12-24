@@ -11,6 +11,7 @@ export function FlashcardItem({
   showFurigana,
   speechRate,
   onReport,
+  onOpenMnemonic,
   addToast,
 }) {
   const isJp = card.lang === 'jp';
@@ -21,14 +22,20 @@ export function FlashcardItem({
 
   const handleSpeak = (e, text) => {
     e.stopPropagation();
-    const res = speakText(text, card.lang, speechRate);
-    if (!res.ok) {
+    const res = speakText(text, card.lang, speechRate, {
+      onError: (msg) => addToast?.(msg, 'warning'),
+    });
+    if (!res.ok && res.reason) {
       addToast?.(res.reason, 'warning');
     }
   };
 
   const handleAskGeminiMnemonic = (e) => {
     e.stopPropagation();
+    if (onOpenMnemonic) {
+      onOpenMnemonic(card);
+      return;
+    }
     const langLabel = isJp ? '日语' : '法语';
     const prompt = `我在背诵${langLabel}词卡时总是忘记这个词：「${card.front}」（读音：${
       card.reading || '无'

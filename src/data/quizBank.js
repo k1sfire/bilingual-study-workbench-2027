@@ -4,6 +4,113 @@
  */
 
 export const QUIZ_BANK = [
+  // ===================== 日语 Q1 第一阶段：五十音图与基础寒暄 (10道) =====================
+  {
+    id: 'q-jp-k01',
+    lang: 'jp',
+    stageId: 'q1-1',
+    category: '五十音图',
+    question: '平假名「し」与「つ」对应的片假名分别是哪一组？（最易混淆！）',
+    options: ['シ / ツ', 'ツ / シ', 'ソ / ン', 'ン / ソ'],
+    answerIndex: 0,
+    explanation: '记忆口诀：「し」是竖弯（两点竖排看右边 → シ）；「つ」是横弯（两点横排往下看 → ツ）。',
+  },
+  {
+    id: 'q-jp-k02',
+    lang: 'jp',
+    stageId: 'q1-1',
+    category: '五十音图',
+    question: '片假名「ソ」与「ン」分别对应的平假名和读音是？',
+    options: ['そ(so) / ん(n)', 'ん(n) / そ(so)', 'し(shi) / つ(tsu)', 'の(no) / め(me)'],
+    answerIndex: 0,
+    explanation: '「ソ」来自「そ(so)」，笔画从上往下写；「ン」来自「ん(n)」，最后一笔从下往上挑。',
+  },
+  {
+    id: 'q-jp-k03',
+    lang: 'jp',
+    stageId: 'q1-1',
+    category: '五十音图',
+    question: '平假名「ぬ」和「め」的正确读音分别是？',
+    options: ['nu / me', 'me / nu', 'ne / wa', 're / wa'],
+    answerIndex: 0,
+    explanation: '「ぬ(nu)」尾巴有个小圈（来自汉字“奴”）；「め(me)」尾巴没有圈（来自汉字“女”）。',
+  },
+  {
+    id: 'q-jp-k04',
+    lang: 'jp',
+    stageId: 'q1-1',
+    category: '五十音图',
+    question: '清音「は(ha)」加上浊点「゛」和半浊点「゜」后分别读作什么？',
+    options: ['ば(ba) / ぱ(pa)', 'ぱ(pa) / ば(ba)', 'だ(da) / ざ(za)', 'が(ga) / ぱ(pa)'],
+    answerIndex: 0,
+    explanation: 'は行加两点浊音变 b 行（ば/び/ぶ/べ/ぼ），加小圆圈半浊音变 p 行（ぱ/ぴ/ぷ/ぺ/ぽ）。',
+  },
+  {
+    id: 'q-jp-k05',
+    lang: 'jp',
+    stageId: 'q1-1',
+    category: '五十音图',
+    question: '拗音「しゃ・しゅ・しょ」以及「きょ」的正确罗马音是？',
+    options: ['sha・shu・sho / kyo', 'siya・siyu・siyo / kiyo', 'cha・chu・cho / gyo', 'ja・ju・jo / kyu'],
+    answerIndex: 0,
+    explanation: 'い段假名与小写的「ゃ・ゅ・ょ」拼成一个音拍叫拗音：しゃ(sha)、しゅ(shu)、しょ(sho)、きょ(kyo)。',
+  },
+  {
+    id: 'q-jp-k06',
+    lang: 'jp',
+    stageId: 'q1-1',
+    category: '基础寒暄',
+    question: '早上在公司或学校见到老师、前辈，最礼貌的问候语是？',
+    options: ['おはようございます', 'こんばんは', 'おやすみなさい', 'ごちそうさまでした'],
+    answerIndex: 0,
+    explanation: '「おはようございます」是早上的礼貌问候；对亲密朋友可简称为「おはよう」。',
+  },
+  {
+    id: 'q-jp-k07',
+    lang: 'jp',
+    stageId: 'q1-1',
+    category: '基础寒暄',
+    question: '初次见面自我介绍时，开头和结尾最常用的黄金组合是？',
+    options: [
+      'はじめまして …… よろしくお願いします',
+      'いただきます …… ごちそうさまでした',
+      'ただいま …… おかえりなさい',
+      'すみません …… おやすみなさい',
+    ],
+    answerIndex: 0,
+    explanation: '初次见面先说「はじめまして」，介绍完姓名后说「よろしくお願いします（请多多关照）」。',
+  },
+  {
+    id: 'q-jp-k08',
+    lang: 'jp',
+    stageId: 'q1-1',
+    category: '基础寒暄',
+    question: '在餐厅叫服务员、问路或轻微致歉时，最万能的日语表达是？',
+    options: ['すみません', 'おめでとう', 'さようなら', 'いってきます'],
+    answerIndex: 0,
+    explanation: '「すみません」兼有“打扰一下/劳驾”、“对不起”和“不好意思让你费心了”三种高频用法。',
+  },
+  {
+    id: 'q-jp-k09',
+    lang: 'jp',
+    stageId: 'q1-1',
+    category: '五十音图',
+    question: '「きって（切手・邮票）」中较小写的「っ」在发音上表示什么？',
+    options: ['促音（停顿一拍再发 t）', '长音（把前面的音拉长）', '拨音（鼻音收尾）', '不发音的装饰符号'],
+    answerIndex: 0,
+    explanation: '小「っ/ッ」叫促音，发音时憋气停顿整整一拍，再爆破发出后面的辅音（ki-t-te）。',
+  },
+  {
+    id: 'q-jp-k10',
+    lang: 'jp',
+    stageId: 'q1-1',
+    category: '基础寒暄',
+    question: '平假名「こんにちは」里的最后一个假名「は」在这里读作什么音？',
+    options: ['wa（わ）', 'ha（は）', 'ba（ば）', 'pa（ぱ）'],
+    answerIndex: 0,
+    explanation: '「こんにちは」和「こんばんは」中的「は」源自古语助词，固定读作「wa」，但书写必须写「は」。',
+  },
+
   // ===================== 日语 N5-N4 核心巩固题 (18道) =====================
   {
     id: 'q-jp-01',
@@ -403,16 +510,21 @@ function shuffle(arr) {
 }
 
 /**
- * Pick balanced offline practice questions tailored to a task slot or language.
- * context: { lang: 'jp' | 'fr' | 'both', count?: number, flashcards?: Card[] }
+ * Pick balanced offline practice questions tailored to a task slot, active roadmap stage, or language.
+ * context: { lang: 'jp' | 'fr' | 'both', count?: number, flashcards?: Card[], stageId?: string }
  */
-export function pickLocalQuizQuestions({ lang = 'both', count = 5, flashcards = [] } = {}) {
-  const jpPool = shuffle(QUIZ_BANK.filter((q) => q.lang === 'jp'));
+export function pickLocalQuizQuestions({ lang = 'both', count = 5, flashcards = [], stageId = '' } = {}) {
+  const allJp = QUIZ_BANK.filter((q) => q.lang === 'jp');
+  const stageJp = stageId ? shuffle(allJp.filter((q) => q.stageId === stageId)) : [];
+  const otherJp = shuffle(allJp.filter((q) => !stageId || q.stageId !== stageId));
+  // If stage is Gojuon (q1-1), prioritize Gojuon/greetings questions exclusively first!
+  const jpPool = stageJp.length > 0 ? [...stageJp, ...otherJp] : shuffle(allJp.filter((q) => q.stageId !== 'q1-1'));
+
   const frPool = shuffle(QUIZ_BANK.filter((q) => q.lang === 'fr'));
 
-  // Optionally mix 1-2 dynamic vocab recall questions from the user's own flashcards
+  // Optionally mix 1-2 dynamic vocab recall questions from the user's own flashcards (skip when focusing on Gojuon stage)
   const dynamicCards = [];
-  if (Array.isArray(flashcards) && flashcards.length >= 4) {
+  if (stageId !== 'q1-1' && Array.isArray(flashcards) && flashcards.length >= 4) {
     const targetCards = shuffle(
       flashcards.filter((c) => lang === 'both' || c.lang === lang)
     ).slice(0, 2);

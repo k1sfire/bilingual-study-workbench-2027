@@ -92,6 +92,11 @@ export function TaskCard({
               <span className="text-xs font-mono font-semibold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-full">
                 {task.minutes} 分钟
               </span>
+              {task.stageBadge && (
+                <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700 px-2 py-0.5 rounded-full">
+                  {task.stageBadge}
+                </span>
+              )}
             </div>
 
             <h3
@@ -106,6 +111,11 @@ export function TaskCard({
             <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
               {task.description}
             </p>
+            {task.studyMethod && (
+              <div className="text-[11px] sm:text-xs font-medium text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800 rounded-xl px-3 py-1.5">
+                {task.studyMethod}
+              </div>
+            )}
           </div>
 
           {/* Action 1: Check complete */}

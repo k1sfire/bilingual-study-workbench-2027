@@ -49,11 +49,14 @@ export function PostStudyQuizModal({
   const geminiCfg = getGeminiConfig();
   const hasGeminiKey = Boolean(geminiCfg?.apiKey);
 
+  const quizCount = context.mistake ? 3 : 5;
+
   const startLocalQuiz = () => {
     const picked = pickLocalQuizQuestions({
       lang: context.lang || 'both',
-      count: 5,
+      count: quizCount,
       flashcards,
+      stageId: context.stageId || '',
     });
     setQuestions(picked);
     setQuizSource('local');
@@ -65,7 +68,7 @@ export function PostStudyQuizModal({
 
   const startGeminiQuiz = async () => {
     if (!hasGeminiKey) {
-      setErrorMsg('尚未配置免费 Gemini API Key。你可以先用「内置精选双语题库」秒开刷题，或在设置中填入 API Key 开启后台实时出题。');
+      setErrorMsg('尚未配置免费 Gemini API Key。你可以先用「内置精选双语题库」秒开刷题，或在设置中填入 API Key 开启应用内实时出题。');
       return;
     }
     setPhase('loading');
@@ -76,8 +79,10 @@ export function PostStudyQuizModal({
         model: geminiCfg.model || 'gemini-2.5-flash',
         contextTitle: context.title,
         lang: context.lang || 'both',
-        count: 5,
+        count: quizCount,
         recentWords: context.recentWords || [],
+        stageId: context.stageId || '',
+        mistake: context.mistake || null,
       });
       setQuestions(generated);
       setQuizSource('gemini');
@@ -167,11 +172,15 @@ export function PostStudyQuizModal({
       onClose={onClose}
       title={
         phase === 'prompt'
-          ? '🎉 本轮学习完成 · 课后巩固测验'
+          ? context.mistake
+            ? '✨ 错题举一反三专项练习'
+            : '🎉 本轮学习完成 · 课后巩固测验'
           : phase === 'loading'
           ? '✨ Gemini 正在为你定制巩固题…'
           : phase === 'result'
           ? '📊 巩固测验成绩单'
+          : context.mistake
+          ? `举一反三练习（${currentIndex + 1} / ${questions.length}）`
           : `课后巩固测验（${currentIndex + 1} / ${questions.length}）`
       }
       subtitle={
@@ -208,7 +217,11 @@ export function PostStudyQuizModal({
               className="w-full min-h-[48px] px-4 rounded-xl bg-jp hover:bg-jp-dark text-white text-sm font-bold inline-flex items-center justify-center gap-2 shadow-sm transition-colors"
             >
               <BookOpenCheck className="w-4 h-4" />
-              <span>立即做 5 道巩固题（内置题库 · 秒开）</span>
+              <span>
+                {context.mistake
+                  ? `先做 ${quizCount} 道同类巩固题（内置题库 · 秒开）`
+                  : `立即做 ${quizCount} 道巩固题（内置题库 · 秒开）`}
+              </span>
             </button>
 
             <button
@@ -223,8 +236,10 @@ export function PostStudyQuizModal({
               <Sparkles className="w-4 h-4" />
               <span>
                 {hasGeminiKey
-                  ? '用 Gemini AI 后台实时出 5 道新题'
-                  : '用 Gemini AI 后台实时出题（需配置免费 Key）'}
+                  ? context.mistake
+                    ? `用 Gemini AI 针对该错题出 ${quizCount} 道举一反三题`
+                    : `用 Gemini AI 应用内实时出 ${quizCount} 道新题`
+                  : '用 Gemini AI 应用内实时出题（需配置免费 Key）'}
               </span>
             </button>
 

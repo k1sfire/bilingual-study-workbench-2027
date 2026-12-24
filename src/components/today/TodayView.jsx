@@ -1,9 +1,10 @@
 import React, { useState, useMemo, useRef } from 'react';
-import { Briefcase, Coffee, Video, BookOpenCheck, CheckCircle2 } from 'lucide-react';
-import { INITIAL_WEEKDAY_TASKS, INITIAL_SUNDAY_TASKS } from '../../data/initialSchedule';
+import { Briefcase, Coffee, Video, BookOpenCheck, CheckCircle2, Compass, ChevronRight } from 'lucide-react';
+import { getAdaptedTasks, getActiveRoadmapStages } from '../../utils/stagePlanner';
 import { TaskCard } from './TaskCard';
 import { FocusTimerPanel } from './FocusTimerPanel';
 import { VideoDrawer } from './VideoDrawer';
+import { KanaChartModal } from './KanaChartModal';
 
 export function TodayView({
   dayMode,
@@ -20,14 +21,23 @@ export function TodayView({
   onTriggerPostStudyQuiz,
   addToast,
 }) {
-  const tasks = dayMode === 'sunday' ? INITIAL_SUNDAY_TASKS : INITIAL_WEEKDAY_TASKS;
+  const tasks = useMemo(
+    () => getAdaptedTasks(state.roadmap, dayMode),
+    [state.roadmap, dayMode]
+  );
+  const activeStages = useMemo(
+    () => getActiveRoadmapStages(state.roadmap),
+    [state.roadmap]
+  );
   const todayCheckIns = state.checkIns?.[metrics.todayKey]?.tasks || {};
 
   const [selectedTaskId, setSelectedTaskId] = useState(tasks[0]?.id || 'wk-morning');
+  const [kanaChartOpen, setKanaChartOpen] = useState(false);
   const [videoDrawerState, setVideoDrawerState] = useState({
     open: false,
     resource: null,
     lang: 'jp',
+    taskId: 'wk-evening-jp',
   });
   const timerSectionRef = useRef(null);
 
@@ -53,6 +63,7 @@ export function TodayView({
         title: `${task.slot} · ${task.title}`,
         subtitle: `已完成「${task.slot}」，要不要趁热做 5 道巩固练习题检验一下？`,
         lang: task.lang,
+        stageId: task.stageId || '',
         geminiPrompt: task.geminiPrompt,
       });
     }
@@ -64,16 +75,26 @@ export function TodayView({
       title: `${task.slot} · ${task.title}`,
       subtitle: `专注计时完成！要不要做 5 道课后巩固题强化记忆？`,
       lang: task.lang,
+      stageId: task.stageId || '',
       geminiPrompt: task.geminiPrompt,
     });
   };
 
-  const handleOpenVideo = (resource, lang) => {
+  const handleOpenVideo = (resource, lang, taskId) => {
     setVideoDrawerState({
       open: true,
       resource,
       lang: lang === 'fr' ? 'fr' : 'jp',
+      taskId: taskId || activeTask?.id || 'wk-evening-jp',
     });
+  };
+
+  const handleInternalLink = (target) => {
+    if (target === 'kana-chart') {
+      setKanaChartOpen(true);
+      return;
+    }
+    onNavigateInternal?.(target);
   };
 
   return (
@@ -118,12 +139,57 @@ export function TodayView({
         </div>
       </div>
 
+      {/* Active Roadmap Stage Sync Strip */}
+      {(activeStages.jp || activeStages.fr) && (
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 px-4 py-3 shadow-sm flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 min-w-0 text-xs">
+            <span className="inline-flex items-center gap-1.5 font-bold text-slate-700 dark:text-slate-200 shrink-0">
+              <Compass className="w-4 h-4 text-jp" />
+              <span>路线联动</span>
+            </span>
+            {activeStages.jp && (
+              <span className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-300 min-w-0">
+                <span className="w-2 h-2 rounded-full bg-jp shrink-0" />
+                <span className="font-semibold text-jp dark:text-rose-400 shrink-0">
+                  {activeStages.jp.week}
+                </span>
+                <span className="truncate max-w-[230px] sm:max-w-[320px]">
+                  {activeStages.jp.title}
+                </span>
+              </span>
+            )}
+            {activeStages.fr && (
+              <span className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-300 min-w-0">
+                <span className="w-2 h-2 rounded-full bg-fr shrink-0" />
+                <span className="font-semibold text-fr dark:text-blue-400 shrink-0">
+                  {activeStages.fr.week}
+                </span>
+                <span className="truncate max-w-[210px] sm:max-w-[260px]">
+                  {activeStages.fr.title}
+                </span>
+              </span>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => onNavigateInternal?.('roadmap')}
+            className="text-xs font-semibold text-slate-500 hover:text-slate-900 dark:hover:text-white inline-flex items-center gap-0.5 shrink-0"
+          >
+            <span>切换路线阶段</span>
+            <ChevronRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
       {/* Desktop 2-column layout / Mobile stacked */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
         {/* Left: Schedule Task Cards */}
         <div className="lg:col-span-7 space-y-3.5">
           {tasks.map((task) => {
-            const resources = state.taskResources?.[task.id]?.items || task.resources;
+            const customResources = (state.taskResources?.[task.id]?.items || []).filter(
+              (r) => !r.builtIn
+            );
+            const resources = [...(task.resources || []), ...customResources];
             const isDone = Boolean(todayCheckIns[task.id]?.done);
             return (
               <TaskCard
@@ -134,8 +200,8 @@ export function TodayView({
                 isActiveTimer={activeTask?.id === task.id}
                 onToggleDone={handleToggleTaskWithQuiz}
                 onStartTimer={handleStartTimer}
-                onOpenVideo={handleOpenVideo}
-                onNavigateInternal={onNavigateInternal}
+                onOpenVideo={(res, lang) => handleOpenVideo(res, lang, task.id)}
+                onNavigateInternal={handleInternalLink}
                 onAddResource={onAddTaskResource}
                 onRemoveResource={onRemoveTaskResource}
               />
@@ -186,8 +252,9 @@ export function TodayView({
                 onClick={() =>
                   onTriggerPostStudyQuiz?.({
                     title: activeTask ? `${activeTask.slot} · ${activeTask.title}` : '双语随堂自测',
-                    subtitle: '随时检验日语 N5-N4 与法语 A1-B1 核心掌握度',
+                    subtitle: '随时检验当前路线阶段的核心掌握度',
                     lang: activeTask?.lang || 'both',
+                    stageId: activeTask?.stageId || '',
                     geminiPrompt: activeTask?.geminiPrompt,
                   })
                 }
@@ -207,8 +274,25 @@ export function TodayView({
         onClose={() => setVideoDrawerState((prev) => ({ ...prev, open: false }))}
         resource={videoDrawerState.resource}
         defaultLang={videoDrawerState.lang}
+        activeStageHint={
+          videoDrawerState.lang === 'fr'
+            ? activeStages.fr?.title || '法语入门与 RFI 精听'
+            : activeStages.jp?.title || '日语五十音与 JLPT 精讲'
+        }
+        onPinToTask={
+          onAddTaskResource
+            ? (label, url) => onAddTaskResource(videoDrawerState.taskId || 'wk-evening-jp', label, url)
+            : null
+        }
         onAddMistake={onAddMistake}
         onAddCard={onAddCard}
+        addToast={addToast}
+      />
+
+      {/* Interactive Gojuon & Basic Greetings Chart Modal */}
+      <KanaChartModal
+        open={kanaChartOpen}
+        onClose={() => setKanaChartOpen(false)}
         addToast={addToast}
       />
     </div>
