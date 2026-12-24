@@ -1,12 +1,12 @@
 import React, { useState, useMemo } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
-import { QrCode, Copy, Link2, Download, Check } from 'lucide-react';
+import { QrCode, Copy, Link2, Download, Check, ScanLine } from 'lucide-react';
 import { copyTextToClipboard } from '../../utils/storage';
 import { encodeCompactSyncCode, decodeCompactSyncCode } from '../../utils/mergeData';
 
 const MAX_QR_URL_LENGTH = 2200;
 
-export function QuickTransferPanel({ state, onPreviewImport, addToast }) {
+export function QuickTransferPanel({ state, onPreviewImport, onOpenScanner, addToast }) {
   const [pasteInput, setPasteInput] = useState('');
   const [copiedType, setCopiedType] = useState('');
 
@@ -138,14 +138,26 @@ export function QuickTransferPanel({ state, onPreviewImport, addToast }) {
           placeholder="在此粘贴压缩同步码或带 #sync=... 的链接，点击下方按钮预览数据摘要…"
           className="w-full p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-fr"
         />
-        <button
-          type="button"
-          onClick={handleParsePaste}
-          className="w-full sm:w-auto min-h-[44px] px-5 rounded-xl bg-fr hover:bg-fr-dark text-white text-sm font-semibold inline-flex items-center justify-center gap-2"
-        >
-          <Download className="w-4 h-4" />
-          <span>粘贴同步码导入（先预览摘要）</span>
-        </button>
+        <div className="flex flex-col sm:flex-row gap-2">
+          {onOpenScanner && (
+            <button
+              type="button"
+              onClick={onOpenScanner}
+              className="md:hidden w-full min-h-[44px] px-5 rounded-xl bg-jp hover:bg-jp-dark text-white text-sm font-semibold inline-flex items-center justify-center gap-2 shadow-sm"
+            >
+              <ScanLine className="w-4 h-4" />
+              <span>扫一扫同步二维码导入</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={handleParsePaste}
+            className="w-full sm:w-auto min-h-[44px] px-5 rounded-xl bg-fr hover:bg-fr-dark text-white text-sm font-semibold inline-flex items-center justify-center gap-2"
+          >
+            <Download className="w-4 h-4" />
+            <span>粘贴同步码导入（先预览摘要）</span>
+          </button>
+        </div>
       </div>
     </section>
   );

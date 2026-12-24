@@ -78,6 +78,7 @@ export function SyncReminderView({
   theme,
   onToggleTheme,
   initialSection = null,
+  onOpenScanner,
   onUpdateReminderItem,
   onUpdateWebhookUrl,
   onPreviewImport,
@@ -173,7 +174,11 @@ export function SyncReminderView({
           expanded={openSection === 'cloud'}
           onToggle={toggleSection}
         >
-          <CloudSyncPanel cloudSync={cloudSync} addToast={addToast} />
+          <CloudSyncPanel
+            cloudSync={cloudSync}
+            onOpenScanner={onOpenScanner}
+            addToast={addToast}
+          />
         </SettingsAccordionItem>
 
         {/* 2. Mobile Reminders (Expandable) */}
@@ -208,6 +213,7 @@ export function SyncReminderView({
           <QuickTransferPanel
             state={state}
             onPreviewImport={onPreviewImport}
+            onOpenScanner={onOpenScanner}
             addToast={addToast}
           />
         </SettingsAccordionItem>

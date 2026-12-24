@@ -15,12 +15,13 @@ import {
   ChevronDown,
   ChevronUp,
   ShieldCheck,
+  ScanLine,
 } from 'lucide-react';
 import { SUPABASE_SETUP_SQL } from '../../hooks/useCloudSync';
 import { copyTextToClipboard } from '../../utils/storage';
 import { Modal } from '../common/Modal';
 
-export function CloudSyncPanel({ cloudSync, addToast }) {
+export function CloudSyncPanel({ cloudSync, onOpenScanner, addToast }) {
   const {
     config,
     isConfigured,
@@ -268,6 +269,17 @@ export function CloudSyncPanel({ cloudSync, addToast }) {
               className="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500"
             />
           </div>
+
+          {onOpenScanner && (
+            <button
+              type="button"
+              onClick={onOpenScanner}
+              className="md:hidden w-full min-h-[44px] px-4 rounded-xl bg-jp hover:bg-jp-dark text-white text-sm font-semibold inline-flex items-center justify-center gap-2 shadow-sm"
+            >
+              <ScanLine className="w-4 h-4" />
+              <span>扫一扫电脑端配对二维码</span>
+            </button>
+          )}
 
           {config.githubToken && (
             <button

@@ -7,6 +7,7 @@ import {
   Settings,
   Sun,
   Moon,
+  ScanLine,
 } from 'lucide-react';
 import { SyncStatusBadge } from '../common/SyncStatusBadge';
 
@@ -22,6 +23,7 @@ export function Header({
   activeTab,
   onTabChange,
   onOpenCloudSync,
+  onOpenScanner,
   theme,
   onToggleTheme,
   cloudSync,
@@ -94,7 +96,19 @@ export function Header({
         </nav>
 
         {/* Right utilities */}
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 sm:gap-2">
+          {onOpenScanner && (
+            <button
+              type="button"
+              onClick={onOpenScanner}
+              aria-label="扫一扫同步配对"
+              title="扫一扫电脑端配对或同步二维码"
+              className="md:hidden min-h-[40px] px-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200/80 dark:border-rose-800 text-jp dark:text-rose-300 text-xs font-semibold inline-flex items-center gap-1 active:scale-95 transition-transform"
+            >
+              <ScanLine className="w-4 h-4" />
+              <span>扫码</span>
+            </button>
+          )}
           <SyncStatusBadge
             cloudSync={cloudSync}
             onClick={() => (onOpenCloudSync ? onOpenCloudSync() : onTabChange('sync'))}

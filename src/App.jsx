@@ -17,6 +17,7 @@ import { RoadmapView } from './components/roadmap/RoadmapView';
 import { MistakesView } from './components/mistakes/MistakesView';
 import { SyncReminderView } from './components/sync/SyncReminderView';
 import { SyncImportModal } from './components/sync/SyncImportModal';
+import { QrScannerModal } from './components/sync/QrScannerModal';
 
 export default function App() {
   const store = useStudyStore();
@@ -41,10 +42,65 @@ export default function App() {
     sourceLabel: '同步数据',
   });
   const [pendingGhConfig, setPendingGhConfig] = useState(null);
+  const [scannerOpen, setScannerOpen] = useState(false);
 
   const openImportPreview = useCallback((payload, sourceLabel = '同步数据') => {
     setPendingImport({ open: true, payload, sourceLabel });
   }, []);
+
+  const handleScannedQrText = useCallback(
+    (rawText) => {
+      const text = String(rawText || '').trim();
+      if (!text) return;
+
+      // 1. GitHub Cloud Sync Pairing URL (#ghcfg=...)
+      const ghcfgIdx = text.indexOf('#ghcfg=');
+      if (ghcfgIdx !== -1) {
+        try {
+          const decoded = LZString.decompressFromEncodedURIComponent(
+            text.slice(ghcfgIdx + 7).trim()
+          );
+          const cfg = JSON.parse(decoded || '');
+          if (cfg?.provider === 'github' && cfg.githubOwner && cfg.githubRepo && cfg.githubToken) {
+            setPendingGhConfig(cfg);
+            return;
+          }
+        } catch {
+          store.addToast('配对二维码解析失败，请重新生成后扫描。', 'error');
+          return;
+        }
+      }
+
+      // 2. Quick Transfer Sync URL or raw code (#sync=...)
+      const syncIdx = text.indexOf('#sync=');
+      const candidateCode = syncIdx !== -1 ? text.slice(syncIdx + 6).trim() : text;
+      try {
+        const parsed = decodeCompactSyncCode(candidateCode);
+        if (parsed) {
+          openImportPreview(parsed, '扫码识别同步数据');
+          return;
+        }
+      } catch {
+        // continue checking other formats
+      }
+
+      // 3. Raw GitHub PAT token
+      if (/^(github_pat_|ghp_)[A-Za-z0-9_]+$/.test(text)) {
+        cloudSync.updateConfig({
+          provider: 'github',
+          githubToken: text,
+          autoSync: true,
+        });
+        setSettingsSection('cloud');
+        setActiveTab('sync');
+        store.addToast('已识别 GitHub Token 并自动填入，正在连接同步…', 'success');
+        return;
+      }
+
+      store.addToast('未识别为本应用的同步或配对二维码，请扫描电脑端「设置」内生成的二维码。', 'warning', 4500);
+    },
+    [cloudSync, openImportPreview, store]
+  );
 
   // Detect #sync=<compressed> or #ghcfg=<compressed> in URL hash (e.g. from mobile QR scan)
   useEffect(() => {
@@ -136,6 +192,7 @@ export default function App() {
           setSettingsSection('cloud');
           setActiveTab('sync');
         }}
+        onOpenScanner={() => setScannerOpen(true)}
         theme={store.state.settings.theme}
         onToggleTheme={store.toggleTheme}
         cloudSync={cloudSync}
@@ -210,6 +267,7 @@ export default function App() {
             theme={store.state.settings.theme}
             onToggleTheme={store.toggleTheme}
             initialSection={settingsSection}
+            onOpenScanner={() => setScannerOpen(true)}
             onUpdateReminderItem={store.updateReminderItem}
             onUpdateWebhookUrl={store.updateWebhookUrl}
             onPreviewImport={openImportPreview}
@@ -246,6 +304,13 @@ export default function App() {
         payload={pendingImport.payload}
         sourceLabel={pendingImport.sourceLabel}
         onConfirm={handleConfirmImport}
+      />
+
+      <QrScannerModal
+        open={scannerOpen}
+        onClose={() => setScannerOpen(false)}
+        onScanSuccess={handleScannedQrText}
+        addToast={store.addToast}
       />
 
       <Modal

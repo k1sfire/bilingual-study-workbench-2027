@@ -45,6 +45,13 @@ jobs:
       - name: Initialize Capacitor Android project
         run: npx cap add android
 
+      - name: Enable Camera permission for in-app QR scanner
+        run: |
+          MANIFEST="android/app/src/main/AndroidManifest.xml"
+          if ! grep -q "android.permission.CAMERA" "$MANIFEST"; then
+            sed -i 's/<uses-permission android:name="android.permission.INTERNET" \/>/<uses-permission android:name="android.permission.INTERNET" \/>\n    <uses-permission android:name="android.permission.CAMERA" \/>/' "$MANIFEST"
+          fi
+
       - name: Apply custom app icons
         run: |
           for dir in android/app/src/main/res/mipmap-*; do
