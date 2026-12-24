@@ -1,4 +1,4 @@
-const CACHE_NAME = 'bilingual-workbench-2027-v2';
+const CACHE_NAME = 'bilingual-workbench-2027-v3';
 const CORE_ASSETS = ['./', './index.html', './manifest.json', './icons/icon.svg', './icons/icon-192.png'];
 
 self.addEventListener('install', (event) => {
@@ -24,8 +24,11 @@ self.addEventListener('fetch', (event) => {
   // Skip cross-origin APIs (GitHub API, Supabase, Bark, YouTube, etc.)
   if (url.origin !== self.location.origin) return;
 
+  const isNavigation = request.mode === 'navigate' || url.pathname.endsWith('.html') || url.pathname.endsWith('/');
+  const networkFetch = isNavigation ? fetch(request, { cache: 'no-cache' }) : fetch(request);
+
   event.respondWith(
-    fetch(request)
+    networkFetch
       .then((response) => {
         if (response && response.status === 200 && response.type === 'basic') {
           const copy = response.clone();

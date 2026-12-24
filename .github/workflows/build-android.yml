@@ -5,11 +5,8 @@ on:
     branches:
       - main
     paths:
-      - 'src/**'
-      - 'public/**'
-      - 'index.html'
-      - 'package.json'
       - 'capacitor.config.json'
+      - 'public/icons/**'
       - '.github/workflows/build-android.yml'
   workflow_dispatch:
 
@@ -88,16 +85,16 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          NOTES="### 2027 双语备考工作台 Android App（最新构建）
+          NOTES="### 2027 双语备考工作台 Android App（云端实时热更新版）
 
-          - 直接点击下方 **2027-bilingual-study-workbench.apk** 下载安装到安卓手机（如提示未知来源，允许安装即可）。
-          - 支持离线秒开、内置 40 张双语 SRS 词卡、打卡日历、悬浮进度球、错题本与手机提醒。
-          - 打开 App 后进入「同步与提醒」，粘贴 GitHub Token 或电脑端生成的配对链接即可通过私有仓库 \`k1sfire/bilingual-study-data\` 与电脑自动同步。"
+          - **一次安装，自动跟进最新版**：App 自动加载线上最新版，以后每次功能升级或词卡更新后，重开 App 或在「同步与提醒」点击「检查并刷新最新版本」即可同步生效，无需重新下载安装包！
+          - **支持离线缓存**：有网优先拉取最新版本，地铁/无网环境自动切换离线缓存继续学习。
+          - **双端进度互通**：在「同步与提醒」填入私有仓库 \`k1sfire/bilingual-study-data\` Token 或直接粘贴电脑端配对链接，即可与电脑实时双向同步。"
           if gh release view android-latest >/dev/null 2>&1; then
             gh release upload android-latest 2027-bilingual-study-workbench.apk --clobber
-            gh release edit android-latest --notes "$NOTES"
+            gh release edit android-latest --title "2027 双语备考工作台 Android App（实时更新版）" --notes "$NOTES"
           else
             gh release create android-latest 2027-bilingual-study-workbench.apk \
-              --title "2027 双语备考工作台 Android App" \
+              --title "2027 双语备考工作台 Android App（实时更新版）" \
               --notes "$NOTES"
           fi
