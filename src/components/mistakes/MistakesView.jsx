@@ -5,14 +5,11 @@ import {
   Sparkles,
   CheckCircle2,
   Clock,
-  Edit3,
   Trash2,
   BookMarked,
 } from 'lucide-react';
 import { launchGeminiWithPrompt } from '../../utils/storage';
 import { MistakeModal } from './MistakeModal';
-
-const CATEGORIES = ['全部', '词汇', '语法', '动词变形', '听力', '阅读'];
 
 export function MistakesView({
   mistakes,
@@ -23,29 +20,16 @@ export function MistakesView({
   addToast,
 }) {
   const [langFilter, setLangFilter] = useState('all');
-  const [catFilter, setCatFilter] = useState('全部');
-  const [statusFilter, setStatusFilter] = useState('all');
+  const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'pending' | 'mastered'
   const [modalOpen, setModalOpen] = useState(false);
-  const [editingItem, setEditingItem] = useState(null);
 
   const filtered = useMemo(() => {
     return mistakes.filter((m) => {
       if (langFilter !== 'all' && m.lang !== langFilter) return false;
-      if (catFilter !== '全部' && m.category !== catFilter) return false;
       if (statusFilter !== 'all' && m.status !== statusFilter) return false;
       return true;
     });
-  }, [mistakes, langFilter, catFilter, statusFilter]);
-
-  const handleSave = (payload) => {
-    if (editingItem) {
-      onUpdateMistake(editingItem.id, payload);
-      addToast('已更新错题记录', 'success');
-    } else {
-      onAddMistake(payload);
-    }
-    setEditingItem(null);
-  };
+  }, [mistakes, langFilter, statusFilter]);
 
   const handleGeminiDrill = (mistake) => {
     const langLabel = mistake.lang === 'jp' ? '日语（目标 JLPT N2）' : '法语（目标 DELF B1）';
@@ -54,13 +38,13 @@ export function MistakesView({
   };
 
   return (
-    <div className="space-y-4">
-      {/* Header & Filter Bar */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-4 shadow-sm space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-1">
+    <div className="max-w-3xl mx-auto space-y-4">
+      {/* Compact Minimalist Filter Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
+          <div className="inline-flex rounded-xl bg-slate-200/70 dark:bg-slate-800/90 p-0.5">
             {[
-              { id: 'all', label: `全部 (${mistakes.length})` },
+              { id: 'all', label: '全部' },
               { id: 'jp', label: '日语' },
               { id: 'fr', label: '法语' },
             ].map((item) => (
@@ -68,7 +52,7 @@ export function MistakesView({
                 key={item.id}
                 type="button"
                 onClick={() => setLangFilter(item.id)}
-                className={`min-h-[40px] px-3.5 rounded-lg text-xs sm:text-sm font-semibold transition-all ${
+                className={`min-h-[36px] px-3 rounded-lg text-xs font-semibold transition-all ${
                   langFilter === item.id
                     ? item.id === 'jp'
                       ? 'bg-jp text-white shadow-xs'
@@ -83,38 +67,7 @@ export function MistakesView({
             ))}
           </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              setEditingItem(null);
-              setModalOpen(true);
-            }}
-            className="min-h-[44px] px-4 rounded-xl bg-jp hover:bg-jp-dark text-white text-sm font-semibold inline-flex items-center gap-1.5 shadow-sm"
-          >
-            <Plus className="w-4 h-4" />
-            <span>录入错题</span>
-          </button>
-        </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-          <div className="flex flex-wrap gap-1.5">
-            {CATEGORIES.map((cat) => (
-              <button
-                key={cat}
-                type="button"
-                onClick={() => setCatFilter(cat)}
-                className={`min-h-[36px] px-3 rounded-lg text-xs font-semibold transition-colors ${
-                  catFilter === cat
-                    ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900'
-                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
-                }`}
-              >
-                {cat}
-              </button>
-            ))}
-          </div>
-
-          <div className="inline-flex items-center gap-1.5 text-xs">
+          <div className="inline-flex items-center gap-1">
             {[
               { id: 'all', label: '全部状态' },
               { id: 'pending', label: '待复习' },
@@ -124,10 +77,10 @@ export function MistakesView({
                 key={s.id}
                 type="button"
                 onClick={() => setStatusFilter(s.id)}
-                className={`min-h-[36px] px-2.5 rounded-lg font-medium border ${
+                className={`min-h-[36px] px-2.5 rounded-xl text-xs font-semibold transition-colors ${
                   statusFilter === s.id
-                    ? 'border-slate-900 dark:border-white text-slate-900 dark:text-white font-semibold'
-                    : 'border-transparent text-slate-500'
+                    ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900'
+                    : 'text-slate-500 dark:text-slate-400 hover:bg-slate-200/60 dark:hover:bg-slate-800'
                 }`}
               >
                 {s.label}
@@ -135,6 +88,15 @@ export function MistakesView({
             ))}
           </div>
         </div>
+
+        <button
+          type="button"
+          onClick={() => setModalOpen(true)}
+          className="min-h-[38px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold inline-flex items-center gap-1.5 shadow-xs"
+        >
+          <Plus className="w-3.5 h-3.5" />
+          <span>记一条</span>
+        </button>
       </div>
 
       {/* Mistakes List */}
@@ -145,7 +107,7 @@ export function MistakesView({
             当前筛选条件下暂无错题记录
           </div>
           <p className="text-xs text-slate-400">
-            点击右上角「录入错题」，或在视频学习抽屉中边看边记即可快速沉淀错题。
+            课后巩固测验答错的题目可一键收入这里，也可点右上角「记一条」快速记录。
           </p>
         </div>
       ) : (
@@ -192,35 +154,27 @@ export function MistakesView({
                     </button>
                   </div>
 
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEditingItem(m);
-                        setModalOpen(true);
-                      }}
-                      aria-label="编辑错题"
-                      className="min-h-[40px] min-w-[40px] rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center"
-                    >
-                      <Edit3 className="w-4 h-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onDeleteMistake(m.id)}
-                      aria-label="删除错题"
-                      className="min-h-[40px] min-w-[40px] rounded-xl text-slate-400 hover:text-jp hover:bg-rose-50 dark:hover:bg-rose-950/50 flex items-center justify-center"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onDeleteMistake(m.id)}
+                    aria-label="删除错题"
+                    className="min-h-[38px] min-w-[38px] rounded-xl text-slate-400 hover:text-jp hover:bg-rose-50 dark:hover:bg-rose-950/50 flex items-center justify-center"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
                 </div>
 
                 <div className="space-y-2">
-                  <div className="text-sm sm:text-base font-bold text-slate-900 dark:text-white leading-relaxed">
+                  <div
+                    lang={isJp ? 'ja' : 'fr'}
+                    className={`text-sm sm:text-base font-bold text-slate-900 dark:text-white leading-relaxed ${
+                      isJp ? 'font-jp' : ''
+                    }`}
+                  >
                     {m.sentence}
                   </div>
                   <div className="rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-100 dark:border-slate-800 p-3 text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                    <span className="font-semibold text-slate-800 dark:text-slate-100">正确解析：</span>
+                    <span className="font-semibold text-slate-800 dark:text-slate-100">解析：</span>
                     {m.analysis}
                   </div>
                 </div>
@@ -230,23 +184,23 @@ export function MistakesView({
                   <button
                     type="button"
                     onClick={() => onConvertToCard(m)}
-                    className={`min-h-[44px] flex-1 sm:flex-none px-4 rounded-xl text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-colors ${
+                    className={`min-h-[42px] flex-1 sm:flex-none px-4 rounded-xl text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-colors ${
                       m.convertedToCard
                         ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
                         : 'bg-rose-50 dark:bg-rose-950/50 text-jp dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-900/50'
                     }`}
                   >
                     <Layers className="w-4 h-4" />
-                    <span>{m.convertedToCard ? '已转词卡（可再生成）' : '一键转为 SRS 词卡'}</span>
+                    <span>{m.convertedToCard ? '已转词卡' : '一键转为 SRS 词卡'}</span>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => handleGeminiDrill(m)}
-                    className="min-h-[44px] flex-1 sm:flex-none px-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center justify-center gap-1.5 transition-colors"
+                    className="min-h-[42px] flex-1 sm:flex-none px-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center justify-center gap-1.5 transition-colors"
                   >
                     <Sparkles className="w-4 h-4 text-fr" />
-                    <span>让 Gemini 举一反三出题</span>
+                    <span>举一反三出题</span>
                   </button>
                 </div>
               </article>
@@ -255,15 +209,7 @@ export function MistakesView({
         </div>
       )}
 
-      <MistakeModal
-        open={modalOpen}
-        onClose={() => {
-          setModalOpen(false);
-          setEditingItem(null);
-        }}
-        initialData={editingItem}
-        onSave={handleSave}
-      />
+      <MistakeModal open={modalOpen} onClose={() => setModalOpen(false)} onSave={onAddMistake} />
     </div>
   );
 }

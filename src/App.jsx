@@ -203,8 +203,8 @@ export default function App() {
       />
 
       <main className="flex-1 max-w-6xl w-full mx-auto px-3.5 sm:px-4 pt-[max(0.75rem,env(safe-area-inset-top))] md:pt-4 pb-24 md:pb-10 space-y-5">
-        {/* Top Full-Width Check-in Calendar Strip (shown on today/roadmap/mistakes; hidden on Flashcards & Settings for distraction-free UI) */}
-        {activeTab !== 'sync' && activeTab !== 'flashcards' && (
+        {/* Top Full-Width Check-in Calendar Strip (shown on Today & Roadmap; hidden on Flashcards, Mistakes & Settings) */}
+        {activeTab !== 'sync' && activeTab !== 'flashcards' && activeTab !== 'mistakes' && (
           <GoalDashboard
             metrics={store.metrics}
             dailyLogs={store.state.dailyLogs}
@@ -289,6 +289,7 @@ export default function App() {
         activeTab={activeTab}
         onTabChange={(tab) => {
           setActiveTab(tab);
+          setSettingsSection(null);
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }}
         dueCount={srs.stats.dueCount}
