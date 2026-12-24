@@ -43,12 +43,14 @@ export function Header({
           onClick={() => onTabChange('today')}
           className="flex items-center gap-2.5 text-left min-h-[44px]"
         >
-          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-jp via-rose-600 to-fr flex items-center justify-center text-white font-black text-xs shadow-sm shrink-0">
-            N2·B1
-          </div>
+          <img
+            src="./icons/icon.svg"
+            alt="Abandon"
+            className="w-9 h-9 rounded-xl shadow-sm shrink-0 ring-1 ring-slate-200/80 dark:ring-slate-700/80"
+          />
           <div className="leading-tight">
             <div className="font-bold text-sm sm:text-base text-slate-900 dark:text-slate-100 tracking-tight">
-              2027 双语备考工作台
+              Abandon
             </div>
             <div className="text-[11px] text-slate-500 dark:text-slate-400 hidden sm:block">
               <span className="text-jp font-semibold">日语 N2 主攻</span>

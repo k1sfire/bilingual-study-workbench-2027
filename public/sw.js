@@ -1,4 +1,4 @@
-const CACHE_NAME = 'bilingual-workbench-2027-v3';
+const CACHE_NAME = 'bilingual-workbench-2027-v4';
 const CORE_ASSETS = ['./', './index.html', './manifest.json', './icons/icon.svg', './icons/icon-192.png'];
 
 self.addEventListener('install', (event) => {

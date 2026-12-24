@@ -123,7 +123,7 @@ export function useReminder(reminderSettings, addToast) {
         triggeredMapRef.current[key] = true;
 
         const title = `⏰ 学习提醒 · ${item.label}`;
-        const body = item.tip || '到点了，打开 2027 双语备考工作台开始打卡吧！';
+        const body = item.tip || '到点了，打开 Abandon 开始打卡吧！';
         sendSystemNotification(title, body);
 
         if (reminderSettings?.webhookUrl) {
@@ -143,7 +143,7 @@ export function useReminder(reminderSettings, addToast) {
       if (granted !== 'granted') return;
     }
     await sendSystemNotification(
-      '📚 2027 双语备考测试提醒',
+      '📚 Abandon 测试提醒',
       '通知通道工作正常！晚间日语主攻 60m + 法语保底 20m，稳步拿下 N2 & B1！'
     );
   }, [permission, requestPermission, sendSystemNotification]);

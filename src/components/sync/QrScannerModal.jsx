@@ -100,7 +100,7 @@ export function QrScannerModal({ open, onClose, onScanSuccess, addToast }) {
             return {
               granted: false,
               message:
-                '尚未获得摄像头权限。请点击「申请摄像头权限」或在手机「设置 → 应用 → 2027双语备考 → 权限」中允许相机访问，也可直接用下方「从相册选图识别」。',
+                '尚未获得摄像头权限。请点击「申请摄像头权限」或在手机「设置 → 应用 → Abandon → 权限」中允许相机访问，也可直接用下方「从相册选图识别」。',
             };
           }
         }

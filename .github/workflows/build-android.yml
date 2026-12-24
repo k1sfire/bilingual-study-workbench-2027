@@ -68,6 +68,10 @@ jobs:
               fi
             fi
           done
+          BG_XML="android/app/src/main/res/values/ic_launcher_background.xml"
+          if [ -f "$BG_XML" ]; then
+            sed -i 's/#[0-9A-Fa-f]\{6\}/#EEF2FF/g' "$BG_XML"
+          fi
 
       - name: Sync Capacitor assets
         run: npx cap sync android
@@ -80,29 +84,31 @@ jobs:
 
       - name: Prepare APK output
         run: |
-          cp android/app/build/outputs/apk/debug/app-debug.apk 2027-bilingual-study-workbench.apk
-          ls -lh 2027-bilingual-study-workbench.apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk Abandon.apk
+          ls -lh Abandon.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: 2027-bilingual-study-workbench-apk
-          path: 2027-bilingual-study-workbench.apk
+          name: abandon-android-apk
+          path: Abandon.apk
 
       - name: Publish APK to GitHub Releases
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          NOTES="### 2027 双语备考工作台 Android App（云端实时热更新版）
+          NOTES="### Abandon Android App（云端实时热更新版）
 
-          - **一次安装，自动跟进最新版**：App 自动加载线上最新版，以后每次功能升级或词卡更新后，重开 App 或在「同步与提醒」点击「检查并刷新最新版本」即可同步生效，无需重新下载安装包！
+          - **全新品牌与图标（v0.2）**：应用更名为 **Abandon**，启用克莱因蓝极简折角「第一页」新图标（首次升级名称与桌面图标需覆盖安装一次本 APK，保留原有学习数据）。
+          - **一次安装，自动跟进最新版**：App 自动加载线上最新版，以后每次功能升级或词卡更新后，重开 App 或在「设置」点击「检查并刷新最新版本」即可同步生效，无需重新下载安装包！
           - **支持离线缓存**：有网优先拉取最新版本，地铁/无网环境自动切换离线缓存继续学习。
-          - **双端进度互通**：在「同步与提醒」填入私有仓库 \`k1sfire/bilingual-study-data\` Token 或直接粘贴电脑端配对链接，即可与电脑实时双向同步。"
+          - **双端进度互通**：在「设置 → 云端同步」填入私有仓库 \`k1sfire/bilingual-study-data\` Token 或直接扫码配对，即可与电脑实时双向同步。"
           if gh release view android-latest >/dev/null 2>&1; then
-            gh release upload android-latest 2027-bilingual-study-workbench.apk --clobber
-            gh release edit android-latest --title "2027 双语备考工作台 Android App（实时更新版）" --notes "$NOTES"
+            gh release upload android-latest Abandon.apk --clobber
+            gh release delete-asset android-latest 2027-bilingual-study-workbench.apk -y >/dev/null 2>&1 || true
+            gh release edit android-latest --title "Abandon Android App（实时更新版）" --notes "$NOTES"
           else
-            gh release create android-latest 2027-bilingual-study-workbench.apk \
-              --title "2027 双语备考工作台 Android App（实时更新版）" \
+            gh release create android-latest Abandon.apk \
+              --title "Abandon Android App（实时更新版）" \
               --notes "$NOTES"
           fi

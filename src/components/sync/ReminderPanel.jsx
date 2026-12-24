@@ -20,7 +20,7 @@ export function ReminderPanel({
     onUpdateWebhookUrl(webhookDraft);
     await reminder.sendWebhookPush(
       webhookDraft,
-      '📚 2027 双语备考推送测试',
+      '📚 Abandon 推送测试',
       'Webhook 推送配置成功！到点将自动推送日语 N2 / 法语 B1 学习提醒。'
     );
   };

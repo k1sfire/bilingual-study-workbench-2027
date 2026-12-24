@@ -48,7 +48,7 @@ export function generateStudyIcs(reminders = []) {
     'PRODID:-//2027 Bilingual Study Workbench//JP N2 + FR B1//CN',
     'CALSCALE:GREGORIAN',
     'METHOD:PUBLISH',
-    'X-WR-CALNAME:2027双语备考每日提醒',
+    'X-WR-CALNAME:Abandon 每日提醒',
   ];
 
   reminders.forEach((item) => {
@@ -70,7 +70,7 @@ export function generateStudyIcs(reminders = []) {
     lines.push(`DTEND:${dtEnd}`);
     lines.push('RRULE:FREQ=DAILY');
     lines.push(`SUMMARY:${escapeIcsText(`📚 ${item.label}`)}`);
-    lines.push(`DESCRIPTION:${escapeIcsText(item.tip || '打开2027双语备考工作台开始今日打卡！')}`);
+    lines.push(`DESCRIPTION:${escapeIcsText(item.tip || '打开 Abandon 开始今日打卡！')}`);
     // 5 minutes before alarm
     lines.push('BEGIN:VALARM');
     lines.push('ACTION:DISPLAY');

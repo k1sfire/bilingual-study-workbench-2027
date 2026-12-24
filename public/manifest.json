@@ -1,6 +1,6 @@
 {
-  "name": "2027 双语备考一站式工作台：日语 N2 + 法语 B1",
-  "short_name": "2027双语备考",
+  "name": "Abandon · 日语 N2 + 法语 B1 双语备考",
+  "short_name": "Abandon",
   "description": "集每日105分钟打卡、时段资源直达、内置双语SRS词卡、手机弹窗提醒、双端同步与Gemini助教于一体的个人语言学习工作台。",
   "start_url": "./",
   "scope": "./",
