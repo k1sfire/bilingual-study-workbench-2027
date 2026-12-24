@@ -90,6 +90,7 @@ export function SyncReminderView({
   theme,
   onToggleTheme,
   initialSection = null,
+  onSectionChange,
   onOpenScanner,
   onUpdateDifficultyLevels,
   onUpdateReminderItem,
@@ -115,6 +116,7 @@ export function SyncReminderView({
 
   const openSubPage = (id) => {
     setActiveSubPage(id);
+    onSectionChange?.(id);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -160,7 +162,10 @@ export function SyncReminderView({
         <div className="flex items-center gap-2.5">
           <button
             type="button"
-            onClick={() => setActiveSubPage(null)}
+            onClick={() => {
+              setActiveSubPage(null);
+              onSectionChange?.(null);
+            }}
             className="min-h-[42px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 shadow-xs shrink-0"
           >
             <ChevronLeft className="w-4 h-4" />

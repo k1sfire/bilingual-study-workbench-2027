@@ -4,7 +4,7 @@ import { INITIAL_FLASHCARDS } from '../data/initialFlashcards';
 import { INITIAL_ROADMAP } from '../data/initialRoadmap';
 import { INITIAL_MISTAKES } from '../data/initialMistakes';
 import { safeGetStorage, safeSetStorage, getTodayKey, formatDateKey, generateId } from '../utils/storage';
-import { smartMergeState } from '../utils/mergeData';
+import { smartMergeState, normalizeDeletedIds } from '../utils/mergeData';
 
 const STORAGE_KEY = 'bilingual_workbench_2027_state_v1';
 
@@ -42,6 +42,11 @@ export function createInitialState() {
     flashcards: INITIAL_FLASHCARDS,
     roadmap: INITIAL_ROADMAP,
     mistakes: INITIAL_MISTAKES,
+    deletedIds: {
+      mistakes: {},
+      flashcards: {},
+      roadmap: {},
+    },
     reminderSettings: {
       items: [
         {
@@ -81,6 +86,13 @@ function hydrateState() {
   const saved = safeGetStorage(STORAGE_KEY, null);
   if (!saved || typeof saved !== 'object') return base;
 
+  const deletedIds = normalizeDeletedIds(saved.deletedIds);
+  const rawFlashcards =
+    Array.isArray(saved.flashcards) && saved.flashcards.length > 0 ? saved.flashcards : base.flashcards;
+  const rawRoadmap =
+    Array.isArray(saved.roadmap) && saved.roadmap.length > 0 ? saved.roadmap : base.roadmap;
+  const rawMistakes = Array.isArray(saved.mistakes) ? saved.mistakes : base.mistakes;
+
   return {
     ...base,
     ...saved,
@@ -88,9 +100,19 @@ function hydrateState() {
     dailyLogs: saved.dailyLogs || {},
     checkIns: saved.checkIns || {},
     taskResources: { ...base.taskResources, ...(saved.taskResources || {}) },
-    flashcards: Array.isArray(saved.flashcards) && saved.flashcards.length > 0 ? saved.flashcards : base.flashcards,
-    roadmap: Array.isArray(saved.roadmap) && saved.roadmap.length > 0 ? saved.roadmap : base.roadmap,
-    mistakes: Array.isArray(saved.mistakes) ? saved.mistakes : base.mistakes,
+    flashcards: rawFlashcards.filter(
+      (c) => !deletedIds.flashcards[c.id] || (Number(c.updatedAt) || 0) > Number(deletedIds.flashcards[c.id])
+    ),
+    roadmap: rawRoadmap.map((q) => ({
+      ...q,
+      items: (q.items || []).filter(
+        (i) => !deletedIds.roadmap[i.id] || (Number(i.updatedAt) || 0) > Number(deletedIds.roadmap[i.id])
+      ),
+    })),
+    mistakes: rawMistakes.filter(
+      (m) => !deletedIds.mistakes[m.id] || (Number(m.updatedAt) || 0) > Number(deletedIds.mistakes[m.id])
+    ),
+    deletedIds,
     reminderSettings: {
       ...base.reminderSettings,
       ...(saved.reminderSettings || {}),
@@ -417,6 +439,24 @@ export function useStudyStore() {
     [mutateState]
   );
 
+  const deleteFlashcard = useCallback(
+    (cardId) => {
+      const now = Date.now();
+      mutateState((prev) => ({
+        ...prev,
+        flashcards: prev.flashcards.filter((c) => c.id !== cardId),
+        deletedIds: {
+          ...normalizeDeletedIds(prev.deletedIds),
+          flashcards: {
+            ...(prev.deletedIds?.flashcards || {}),
+            [cardId]: now,
+          },
+        },
+      }));
+    },
+    [mutateState]
+  );
+
   // --- Roadmap actions ---
   const toggleRoadmapItem = useCallback(
     (quarterId, itemId) => {
@@ -462,11 +502,19 @@ export function useStudyStore() {
 
   const deleteRoadmapItem = useCallback(
     (quarterId, itemId) => {
+      const now = Date.now();
       mutateState((prev) => ({
         ...prev,
         roadmap: prev.roadmap.map((q) =>
           q.id !== quarterId ? q : { ...q, items: q.items.filter((i) => i.id !== itemId) }
         ),
+        deletedIds: {
+          ...normalizeDeletedIds(prev.deletedIds),
+          roadmap: {
+            ...(prev.deletedIds?.roadmap || {}),
+            [itemId]: now,
+          },
+        },
       }));
       addToast('已删除该路线节点', 'info');
     },
@@ -510,9 +558,17 @@ export function useStudyStore() {
 
   const deleteMistake = useCallback(
     (id) => {
+      const now = Date.now();
       mutateState((prev) => ({
         ...prev,
         mistakes: prev.mistakes.filter((m) => m.id !== id),
+        deletedIds: {
+          ...normalizeDeletedIds(prev.deletedIds),
+          mistakes: {
+            ...(prev.deletedIds?.mistakes || {}),
+            [id]: now,
+          },
+        },
       }));
       addToast('已删除该错题记录', 'info');
     },
@@ -624,6 +680,7 @@ export function useStudyStore() {
             ...remotePayload,
             settings: { ...base.settings, ...(remotePayload.settings || {}) },
             taskResources: { ...base.taskResources, ...(remotePayload.taskResources || {}) },
+            deletedIds: normalizeDeletedIds(remotePayload.deletedIds),
             reminderSettings: {
               ...base.reminderSettings,
               ...(remotePayload.reminderSettings || {}),
@@ -660,6 +717,7 @@ export function useStudyStore() {
     addTaskResource,
     removeTaskResource,
     setFlashcards,
+    deleteFlashcard,
     toggleRoadmapItem,
     addRoadmapItem,
     deleteRoadmapItem,

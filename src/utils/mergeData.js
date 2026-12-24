@@ -116,6 +116,14 @@ export function encodeCompactSyncCode(state) {
     r.enabled ? 1 : 0,
   ]);
 
+  const compactDeleted = {};
+  ['mistakes', 'flashcards', 'roadmap'].forEach((bucket) => {
+    const entries = state.deletedIds?.[bucket];
+    if (entries && Object.keys(entries).length > 0) {
+      compactDeleted[bucket] = entries;
+    }
+  });
+
   const compact = {
     v: 2,
     u: state.updatedAt || Date.now(),
@@ -131,6 +139,7 @@ export function encodeCompactSyncCode(state) {
     rr: rmRemoved,
     md: mistakesDelta,
     mr: removedMistakes,
+    di: compactDeleted,
     rm: {
       i: remItems,
       w: state.reminderSettings?.webhookUrl || '',
@@ -270,6 +279,7 @@ export function decodeCompactSyncCode(code) {
     flashcards: expandedCards,
     roadmap: expandedRoadmap,
     mistakes: expandedMistakes,
+    deletedIds: normalizeDeletedIds(parsed.di),
     reminderSettings: expandedReminders,
     updatedAt: parsed.u || Date.now(),
   };
@@ -312,7 +322,34 @@ export function computePayloadSummary(data) {
   };
 }
 
-function mergeById(localArr = [], remoteArr = []) {
+export function normalizeDeletedIds(deletedIds) {
+  return {
+    mistakes: { ...(deletedIds?.mistakes || {}) },
+    flashcards: { ...(deletedIds?.flashcards || {}) },
+    roadmap: { ...(deletedIds?.roadmap || {}) },
+  };
+}
+
+function mergeTombstoneBucket(localMap = {}, remoteMap = {}) {
+  const out = { ...(localMap || {}) };
+  Object.entries(remoteMap || {}).forEach(([id, ts]) => {
+    const numTs = Number(ts) || 0;
+    if (numTs > (Number(out[id]) || 0)) {
+      out[id] = numTs;
+    }
+  });
+  return out;
+}
+
+function mergeTombstones(localDel = {}, remoteDel = {}) {
+  return {
+    mistakes: mergeTombstoneBucket(localDel?.mistakes, remoteDel?.mistakes),
+    flashcards: mergeTombstoneBucket(localDel?.flashcards, remoteDel?.flashcards),
+    roadmap: mergeTombstoneBucket(localDel?.roadmap, remoteDel?.roadmap),
+  };
+}
+
+function mergeById(localArr = [], remoteArr = [], tombstones = {}) {
   const map = new Map();
   localArr.forEach((item) => {
     if (item && item.id) map.set(item.id, item);
@@ -330,7 +367,11 @@ function mergeById(localArr = [], remoteArr = []) {
       }
     }
   });
-  return Array.from(map.values());
+  return Array.from(map.values()).filter((item) => {
+    const deletedTs = Number(tombstones?.[item.id]) || 0;
+    if (!deletedTs) return true;
+    return (Number(item.updatedAt) || 0) > deletedTs;
+  });
 }
 
 function mergeRecordMap(localMap = {}, remoteMap = {}) {
@@ -351,7 +392,7 @@ function mergeRecordMap(localMap = {}, remoteMap = {}) {
   return result;
 }
 
-function mergeRoadmap(localRoadmap = [], remoteRoadmap = []) {
+function mergeRoadmap(localRoadmap = [], remoteRoadmap = [], roadmapTombstones = {}) {
   if (!Array.isArray(remoteRoadmap) || remoteRoadmap.length === 0) return localRoadmap;
   if (!Array.isArray(localRoadmap) || localRoadmap.length === 0) return remoteRoadmap;
 
@@ -361,7 +402,7 @@ function mergeRoadmap(localRoadmap = [], remoteRoadmap = []) {
     if (!remoteQ) return localQ;
     return {
       ...localQ,
-      items: mergeById(localQ.items || [], remoteQ.items || []),
+      items: mergeById(localQ.items || [], remoteQ.items || [], roadmapTombstones),
     };
   });
 }
@@ -402,15 +443,18 @@ export function smartMergeState(localState, remoteState) {
       ? { ...localState.reminderSettings, ...remoteState.reminderSettings }
       : localState.reminderSettings;
 
+  const mergedDeletedIds = mergeTombstones(localState.deletedIds, remoteState.deletedIds);
+
   return {
     ...localState,
     settings: mergedSettings,
     dailyLogs: mergeRecordMap(localState.dailyLogs, remoteState.dailyLogs),
     checkIns: mergeRecordMap(localState.checkIns, remoteState.checkIns),
     taskResources: mergeTaskResources(localState.taskResources, remoteState.taskResources),
-    flashcards: mergeById(localState.flashcards, remoteState.flashcards),
-    roadmap: mergeRoadmap(localState.roadmap, remoteState.roadmap),
-    mistakes: mergeById(localState.mistakes, remoteState.mistakes),
+    flashcards: mergeById(localState.flashcards, remoteState.flashcards, mergedDeletedIds.flashcards),
+    roadmap: mergeRoadmap(localState.roadmap, remoteState.roadmap, mergedDeletedIds.roadmap),
+    mistakes: mergeById(localState.mistakes, remoteState.mistakes, mergedDeletedIds.mistakes),
+    deletedIds: mergedDeletedIds,
     reminderSettings: mergedReminders,
     updatedAt: Math.max(Number(localState.updatedAt) || 0, Number(remoteState.updatedAt) || 0, Date.now()),
   };

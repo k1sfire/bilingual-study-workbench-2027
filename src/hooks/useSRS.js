@@ -148,7 +148,13 @@ export function parseBatchCards(rawText, lang = 'jp') {
   return parsed;
 }
 
-export function useSRS(flashcards, setFlashcards, addToast, levelSettings = null) {
+export function useSRS(
+  flashcards,
+  setFlashcards,
+  addToast,
+  levelSettings = null,
+  deleteFlashcard = null
+) {
   const matchesSelectedLevels = useCallback(
     (card) => {
       if (!levelSettings) return true;
@@ -318,10 +324,14 @@ export function useSRS(flashcards, setFlashcards, addToast, levelSettings = null
 
   const deleteCard = useCallback(
     (cardId) => {
-      setFlashcards((prev) => prev.filter((c) => c.id !== cardId));
+      if (deleteFlashcard) {
+        deleteFlashcard(cardId);
+      } else {
+        setFlashcards((prev) => prev.filter((c) => c.id !== cardId));
+      }
       if (addToast) addToast('已删除该词卡', 'info');
     },
-    [setFlashcards, addToast]
+    [deleteFlashcard, setFlashcards, addToast]
   );
 
   const reportCard = useCallback(

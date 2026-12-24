@@ -177,6 +177,10 @@ export function useCloudSync({ state, localMutationCount, applyRemoteState, addT
   const stateRef = useRef(state);
   stateRef.current = state;
   const lastFocusPullRef = useRef(0);
+  const isPushingRef = useRef(false);
+  const repushNeededRef = useRef(false);
+  const pendingMutationRef = useRef(false);
+  const debounceTimerRef = useRef(null);
 
   const isGitHubConfigured = Boolean(
     String(config.githubOwner || '').trim() &&
@@ -208,6 +212,11 @@ export function useCloudSync({ state, localMutationCount, applyRemoteState, addT
 
   const pushToCloud = useCallback(
     async ({ silent = false } = {}) => {
+      if (isPushingRef.current) {
+        repushNeededRef.current = true;
+        return true;
+      }
+
       if (config.provider === 'github') {
         const owner = String(config.githubOwner || '').trim();
         const repo = String(config.githubRepo || '').trim();
@@ -220,11 +229,14 @@ export function useCloudSync({ state, localMutationCount, applyRemoteState, addT
           return false;
         }
 
+        isPushingRef.current = true;
+        repushNeededRef.current = false;
+        pendingMutationRef.current = false;
         setSyncStatus('syncing');
         setLastError('');
 
         const attemptPush = async () => {
-          // Read latest remote first so we merge safely and always have fresh sha
+          // Read latest remote first so we merge safely (with deletion tombstones) and always have fresh sha
           const remote = await fetchGitHubFile({ owner, repo, branch, path, token });
           const payloadToUpload = remote.payload
             ? smartMergeState(stateRef.current, remote.payload)
@@ -266,6 +278,14 @@ export function useCloudSync({ state, localMutationCount, applyRemoteState, addT
           setLastError(msg);
           if (!silent) addToast(`GitHub 上传失败：${msg}`, 'error');
           return false;
+        } finally {
+          isPushingRef.current = false;
+          if (repushNeededRef.current) {
+            repushNeededRef.current = false;
+            setTimeout(() => {
+              pushToCloud({ silent: true });
+            }, 350);
+          }
         }
       }
 
@@ -279,6 +299,9 @@ export function useCloudSync({ state, localMutationCount, applyRemoteState, addT
         return false;
       }
 
+      isPushingRef.current = true;
+      repushNeededRef.current = false;
+      pendingMutationRef.current = false;
       setSyncStatus('syncing');
       setLastError('');
 
@@ -313,6 +336,14 @@ export function useCloudSync({ state, localMutationCount, applyRemoteState, addT
         setLastError(msg);
         if (!silent) addToast(`云端上传失败：${msg}`, 'error');
         return false;
+      } finally {
+        isPushingRef.current = false;
+        if (repushNeededRef.current) {
+          repushNeededRef.current = false;
+          setTimeout(() => {
+            pushToCloud({ silent: true });
+          }, 350);
+        }
       }
     },
     [
@@ -458,27 +489,44 @@ export function useCloudSync({ state, localMutationCount, applyRemoteState, addT
     }
   }, [config.autoSync, isConfigured, pullFromCloud]);
 
-  // Auto-pull when switching back to this tab/app (throttled to >= 30s)
+  // Auto-pull when returning to app (throttled >= 30s), and flush pending upload when leaving app
   useEffect(() => {
     if (!config.autoSync || !isConfigured) return;
-    const onVisible = () => {
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        if (pendingMutationRef.current) {
+          if (debounceTimerRef.current) {
+            clearTimeout(debounceTimerRef.current);
+            debounceTimerRef.current = null;
+          }
+          pushToCloud({ silent: true });
+        }
+        return;
+      }
       if (document.visibilityState !== 'visible') return;
       const now = Date.now();
       if (now - lastFocusPullRef.current < 30000) return;
       lastFocusPullRef.current = now;
       pullFromCloud({ silent: true });
     };
-    document.addEventListener('visibilitychange', onVisible);
-    return () => document.removeEventListener('visibilitychange', onVisible);
-  }, [config.autoSync, isConfigured, pullFromCloud]);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', onVisibilityChange);
+  }, [config.autoSync, isConfigured, pullFromCloud, pushToCloud]);
 
   // Debounced 2-second auto-upload after any local user mutation
   useEffect(() => {
     if (!config.autoSync || !isConfigured || localMutationCount === 0) return;
-    const timer = setTimeout(() => {
+    pendingMutationRef.current = true;
+    debounceTimerRef.current = setTimeout(() => {
+      debounceTimerRef.current = null;
       pushToCloud({ silent: true });
     }, 2000);
-    return () => clearTimeout(timer);
+    return () => {
+      if (debounceTimerRef.current) {
+        clearTimeout(debounceTimerRef.current);
+        debounceTimerRef.current = null;
+      }
+    };
   }, [localMutationCount, config.autoSync, isConfigured, pushToCloud]);
 
   return {

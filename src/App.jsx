@@ -4,8 +4,9 @@ import { useStudyStore } from './hooks/useStudyStore';
 import { useSRS } from './hooks/useSRS';
 import { useReminder } from './hooks/useReminder';
 import { useCloudSync } from './hooks/useCloudSync';
+import { useSwipeNavigation } from './hooks/useSwipeNavigation';
 import { decodeCompactSyncCode } from './utils/mergeData';
-import { Header } from './components/layout/Header';
+import { Header, NAV_ITEMS } from './components/layout/Header';
 import { MobileNav } from './components/layout/MobileNav';
 import { GoalDashboard } from './components/layout/GoalDashboard';
 import { DailyProgressOrb } from './components/layout/DailyProgressOrb';
@@ -23,7 +24,13 @@ import { QrScannerModal } from './components/sync/QrScannerModal';
 
 export default function App() {
   const store = useStudyStore();
-  const srs = useSRS(store.state.flashcards, store.setFlashcards, store.addToast, store.state.settings);
+  const srs = useSRS(
+    store.state.flashcards,
+    store.setFlashcards,
+    store.addToast,
+    store.state.settings,
+    store.deleteFlashcard
+  );
   const reminder = useReminder(store.state.reminderSettings, store.addToast);
   const cloudSync = useCloudSync({
     state: store.state,
@@ -184,8 +191,31 @@ export default function App() {
 
   const pendingMistakesCount = store.state.mistakes.filter((m) => m.status === 'pending').length;
 
+  const hasOpenModal =
+    pendingImport.open ||
+    Boolean(quizContext) ||
+    Boolean(mnemonicCard) ||
+    scannerOpen ||
+    Boolean(pendingGhConfig);
+
+  const { swipeState, bindSwipeHandlers } = useSwipeNavigation({
+    tabs: NAV_ITEMS,
+    activeTab,
+    disabled: hasOpenModal,
+    canSwipeBackSubpage: activeTab === 'sync' && Boolean(settingsSection),
+    onSwipeBackSubpage: () => {
+      setSettingsSection(null);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+    onSelectTab: (nextTab) => {
+      setActiveTab(nextTab);
+      setSettingsSection(null);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+  });
+
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col">
+    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col overflow-x-clip">
       <Header
         activeTab={activeTab}
         onTabChange={(tab) => {
@@ -204,7 +234,30 @@ export default function App() {
         pendingMistakesCount={pendingMistakesCount}
       />
 
-      <main className="flex-1 max-w-6xl w-full mx-auto px-3.5 sm:px-4 pt-[max(0.75rem,env(safe-area-inset-top))] md:pt-4 pb-24 md:pb-10 space-y-5">
+      <main
+        {...bindSwipeHandlers}
+        style={
+          swipeState.offsetX !== 0
+            ? { transform: `translateX(${swipeState.offsetX}px)` }
+            : undefined
+        }
+        className={`flex-1 max-w-6xl w-full mx-auto px-3.5 sm:px-4 pt-[max(0.75rem,env(safe-area-inset-top))] md:pt-4 pb-24 md:pb-10 space-y-5 ${
+          swipeState.active ? 'transition-none' : 'transition-transform duration-200 ease-out'
+        }`}
+      >
+        {/* Mobile Swipe Edge Indicator Pill */}
+        {swipeState.targetLabel && (
+          <div
+            aria-hidden="true"
+            className={`md:hidden fixed top-1/2 -translate-y-1/2 z-40 pointer-events-none px-3 py-1.5 rounded-full bg-slate-900/85 dark:bg-white/90 text-white dark:text-slate-900 text-xs font-semibold shadow-lg backdrop-blur-sm ${
+              swipeState.direction === 'prev' ? 'left-3' : 'right-3'
+            }`}
+          >
+            {swipeState.direction === 'prev'
+              ? `← ${swipeState.targetLabel}`
+              : `${swipeState.targetLabel} →`}
+          </div>
+        )}
         {/* Top Full-Width Check-in Calendar Strip (shown on Today & Roadmap; hidden on Flashcards, Mistakes & Settings) */}
         {activeTab !== 'sync' && activeTab !== 'flashcards' && activeTab !== 'mistakes' && (
           <GoalDashboard
@@ -280,6 +333,7 @@ export default function App() {
             theme={store.state.settings.theme}
             onToggleTheme={store.toggleTheme}
             initialSection={settingsSection}
+            onSectionChange={setSettingsSection}
             onOpenScanner={() => setScannerOpen(true)}
             onUpdateDifficultyLevels={store.updateDifficultyLevels}
             onUpdateReminderItem={store.updateReminderItem}
