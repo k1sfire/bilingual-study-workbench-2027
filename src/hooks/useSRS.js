@@ -75,18 +75,32 @@ export function previewRatingInterval(card, rating) {
 }
 
 /**
+ * Detect common encoding corruption / replacement characters (U+FFFD, stray control chars, UTF-8 mojibake).
+ */
+export function hasMojibakeText(text = '') {
+  const s = String(text || '');
+  if (!s) return false;
+  if (s.includes('\uFFFD')) return true;
+  if (/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/.test(s)) return true;
+  // Classic UTF-8-as-Latin1 mojibake sequences
+  if (/(Ã[\x80-\xBF]|ã[\x81-\x83]|å[\x80-\xBF]|æ[\x80-\xBF])/.test(s)) return true;
+  return false;
+}
+
+/**
  * Parse batch-pasted text (Tab or Comma separated: front, reading, back, example)
  */
 export function parseBatchCards(rawText, lang = 'jp') {
-  const lines = String(rawText || '')
+  const cleaned = String(rawText || '').replace(/^\uFEFF/, '');
+  const lines = cleaned
     .split(/\r?\n/)
-    .map((l) => l.trim())
+    .map((l) => l.replace(/\uFEFF/g, '').trim())
     .filter((l) => l && !l.startsWith('#'));
 
   const parsed = [];
   lines.forEach((line) => {
     const delimiter = line.includes('\t') ? '\t' : ',';
-    const cols = line.split(delimiter).map((c) => c.trim());
+    const cols = line.split(delimiter).map((c) => c.trim().normalize('NFC'));
     if (cols.length < 2) return;
     const front = cols[0];
     if (!front) return;
@@ -127,6 +141,7 @@ export function useSRS(flashcards, setFlashcards, addToast) {
     let dueCount = 0;
     let newCount = 0;
     let leechCount = 0;
+    let reportedCount = 0;
     let jpCount = 0;
     let frCount = 0;
 
@@ -134,6 +149,7 @@ export function useSRS(flashcards, setFlashcards, addToast) {
       if (c.lang === 'jp') jpCount += 1;
       if (c.lang === 'fr') frCount += 1;
       if (c.isLeech || (c.lapses || 0) >= 3) leechCount += 1;
+      if (c.reported) reportedCount += 1;
       if ((c.repetitions || 0) === 0 && (!c.nextReviewAt || c.nextReviewAt === 0)) {
         newCount += 1;
         dueCount += 1;
@@ -147,6 +163,7 @@ export function useSRS(flashcards, setFlashcards, addToast) {
       dueCount,
       newCount,
       leechCount,
+      reportedCount,
       jpCount,
       frCount,
     };
@@ -162,6 +179,9 @@ export function useSRS(flashcards, setFlashcards, addToast) {
           }
           if (deckMode === 'leech') {
             return Boolean(c.isLeech) || (c.lapses || 0) >= 3;
+          }
+          if (deckMode === 'reported') {
+            return Boolean(c.reported);
           }
           // 'due': cards due now (including newly unreviewed cards)
           return !c.nextReviewAt || c.nextReviewAt <= nowTs;
@@ -265,6 +285,75 @@ export function useSRS(flashcards, setFlashcards, addToast) {
     [setFlashcards, addToast]
   );
 
+  const reportCard = useCallback(
+    (cardId, { reason = '乱码 / 字体异常', note = '' }) => {
+      const now = Date.now();
+      setFlashcards((prev) =>
+        prev.map((c) =>
+          c.id === cardId
+            ? {
+                ...c,
+                reported: true,
+                reportInfo: {
+                  reason,
+                  note: note.trim(),
+                  reportedAt: now,
+                },
+                updatedAt: now,
+              }
+            : c
+        )
+      );
+      if (addToast) addToast(`已将该词卡标记为「已报错：${reason}」，可在筛选中随时复查修正！`, 'warning');
+    },
+    [setFlashcards, addToast]
+  );
+
+  const clearCardReport = useCallback(
+    (cardId) => {
+      const now = Date.now();
+      setFlashcards((prev) =>
+        prev.map((c) =>
+          c.id === cardId
+            ? {
+                ...c,
+                reported: false,
+                reportInfo: null,
+                updatedAt: now,
+              }
+            : c
+        )
+      );
+      if (addToast) addToast('已解除该词卡的报错标记', 'success');
+    },
+    [setFlashcards, addToast]
+  );
+
+  const updateCard = useCallback(
+    (cardId, patch) => {
+      const now = Date.now();
+      setFlashcards((prev) =>
+        prev.map((c) =>
+          c.id === cardId
+            ? {
+                ...c,
+                ...patch,
+                front: (patch.front ?? c.front).trim().normalize('NFC'),
+                reading: (patch.reading ?? c.reading ?? '').trim().normalize('NFC'),
+                back: (patch.back ?? c.back).trim().normalize('NFC'),
+                example: (patch.example ?? c.example ?? '').trim().normalize('NFC'),
+                exampleZh: (patch.exampleZh ?? c.exampleZh ?? '').trim().normalize('NFC'),
+                tip: (patch.tip ?? c.tip ?? '').trim().normalize('NFC'),
+                updatedAt: now,
+              }
+            : c
+        )
+      );
+      if (addToast) addToast('已保存词卡内容修正！', 'success');
+    },
+    [setFlashcards, addToast]
+  );
+
   return {
     stats,
     getFilteredQueue,
@@ -272,5 +361,8 @@ export function useSRS(flashcards, setFlashcards, addToast) {
     addCard,
     importBatchCards,
     deleteCard,
+    reportCard,
+    clearCardReport,
+    updateCard,
   };
 }

@@ -9,12 +9,14 @@ import {
   Volume2,
   AlertOctagon,
   Search,
+  Flag,
 } from 'lucide-react';
 import { previewRatingInterval } from '../../hooks/useSRS';
 import { speakText } from '../../utils/audio';
 import { FlashcardItem } from './FlashcardItem';
 import { AddCardModal } from './AddCardModal';
 import { BatchImportModal } from './BatchImportModal';
+import { ReportCardModal } from './ReportCardModal';
 
 export function FlashcardsView({
   flashcards,
@@ -31,6 +33,7 @@ export function FlashcardsView({
   const [speechRate, setSpeechRate] = useState(1.0);
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [batchModalOpen, setBatchModalOpen] = useState(false);
+  const [reportingCard, setReportingCard] = useState(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [nowTs, setNowTs] = useState(() => Date.now());
   const [sessionReviewed, setSessionReviewed] = useState(0);
@@ -72,7 +75,7 @@ export function FlashcardsView({
 
   // Keyboard shortcuts: Space to flip, 1-4 to rate when flipped
   useEffect(() => {
-    if (viewMode !== 'study' || addModalOpen || batchModalOpen) return;
+    if (viewMode !== 'study' || addModalOpen || batchModalOpen || reportingCard) return;
     const onKeyDown = (e) => {
       const tag = e.target?.tagName?.toLowerCase();
       if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
@@ -97,6 +100,7 @@ export function FlashcardsView({
     return flashcards.filter((c) => {
       if (langFilter !== 'all' && c.lang !== langFilter) return false;
       if (deckMode === 'leech' && !(c.isLeech || (c.lapses || 0) >= 3)) return false;
+      if (deckMode === 'reported' && !c.reported) return false;
       if (!q) return true;
       return (
         c.front.toLowerCase().includes(q) ||
@@ -173,6 +177,7 @@ export function FlashcardsView({
               { id: 'due', label: '今日待复习', count: srs.stats.dueCount },
               { id: 'new', label: '学习新词', count: srs.stats.newCount },
               { id: 'leech', label: '顽固词专项攻克', count: srs.stats.leechCount, danger: true },
+              { id: 'reported', label: '已报错', count: srs.stats.reportedCount, warn: true },
             ].map((mode) => (
               <button
                 key={mode.id}
@@ -185,6 +190,8 @@ export function FlashcardsView({
                   deckMode === mode.id
                     ? mode.danger
                       ? 'bg-rose-50 dark:bg-rose-950/60 border-jp text-jp dark:text-rose-300'
+                      : mode.warn
+                      ? 'bg-amber-50 dark:bg-amber-950/60 border-amber-400 text-amber-700 dark:text-amber-300'
                       : 'bg-slate-900 dark:bg-slate-100 border-slate-900 dark:border-slate-100 text-white dark:text-slate-900'
                     : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
                 }`}
@@ -217,6 +224,7 @@ export function FlashcardsView({
                 onToggleFurigana={() => setShowFurigana((v) => !v)}
                 speechRate={speechRate}
                 onToggleSpeechRate={() => setSpeechRate((r) => (r === 1.0 ? 0.8 : 1.0))}
+                onReport={(c) => setReportingCard(c)}
                 addToast={addToast}
               />
 
@@ -331,14 +339,34 @@ export function FlashcardsView({
                     <span
                       className={`w-2 h-2 rounded-full ${card.lang === 'jp' ? 'bg-jp' : 'bg-fr'}`}
                     />
-                    <span className="font-bold text-slate-900 dark:text-white">{card.front}</span>
+                    <span
+                      lang={card.lang === 'jp' ? 'ja' : 'fr'}
+                      className={`font-bold text-slate-900 dark:text-white ${
+                        card.lang === 'jp' ? 'font-jp' : ''
+                      }`}
+                    >
+                      {card.front}
+                    </span>
                     {card.reading && (
-                      <span className="text-xs text-slate-400">{card.reading}</span>
+                      <span
+                        lang={card.lang === 'jp' ? 'ja' : 'fr'}
+                        className={`text-xs text-slate-400 ${
+                          card.lang === 'jp' ? 'font-jp' : 'font-ipa'
+                        }`}
+                      >
+                        {card.reading}
+                      </span>
                     )}
                     {(card.isLeech || (card.lapses || 0) >= 3) && (
                       <span className="px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-950 text-jp text-[10px] font-bold inline-flex items-center gap-0.5">
                         <AlertOctagon className="w-3 h-3" />
                         顽固词
+                      </span>
+                    )}
+                    {card.reported && (
+                      <span className="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-950 text-amber-700 dark:text-amber-300 text-[10px] font-bold inline-flex items-center gap-0.5">
+                        <Flag className="w-3 h-3" />
+                        已报错
                       </span>
                     )}
                   </div>
@@ -356,6 +384,19 @@ export function FlashcardsView({
                     className="min-h-[40px] min-w-[40px] rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center text-slate-500"
                   >
                     <Volume2 className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setReportingCard(card)}
+                    aria-label="报错或编辑词卡"
+                    title="报错或编辑修正"
+                    className={`min-h-[40px] min-w-[40px] rounded-lg flex items-center justify-center ${
+                      card.reported
+                        ? 'text-amber-600 bg-amber-50 dark:bg-amber-950/50'
+                        : 'text-slate-400 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/50'
+                    }`}
+                  >
+                    <Flag className="w-4 h-4" />
                   </button>
                   <button
                     type="button"
@@ -381,6 +422,15 @@ export function FlashcardsView({
         open={batchModalOpen}
         onClose={() => setBatchModalOpen(false)}
         onImport={srs.importBatchCards}
+      />
+      <ReportCardModal
+        open={Boolean(reportingCard)}
+        onClose={() => setReportingCard(null)}
+        card={reportingCard}
+        onReportCard={srs.reportCard}
+        onClearReport={srs.clearCardReport}
+        onUpdateCard={srs.updateCard}
+        addToast={addToast}
       />
     </div>
   );

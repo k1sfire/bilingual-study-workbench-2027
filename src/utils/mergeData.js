@@ -30,7 +30,21 @@ export function encodeCompactSyncCode(state) {
   (state.flashcards || []).forEach((c) => {
     existingCardIds.add(c.id);
     if (BUILTIN_CARD_MAP.has(c.id)) {
-      if (
+      const base = BUILTIN_CARD_MAP.get(c.id);
+      const textModified =
+        c.front !== base.front ||
+        c.reading !== base.reading ||
+        c.back !== base.back ||
+        c.example !== base.example ||
+        c.exampleZh !== base.exampleZh ||
+        c.tip !== base.tip ||
+        Boolean(c.reported) ||
+        Boolean(c.reportInfo);
+
+      if (textModified) {
+        // Store full modified/reported built-in card so fixes & reports sync across devices
+        customCards.push(c);
+      } else if (
         (c.repetitions || 0) > 0 ||
         (c.lapses || 0) > 0 ||
         (c.nextReviewAt || 0) > 0 ||
@@ -154,9 +168,12 @@ export function decodeCompactSyncCode(code) {
     ])
   );
 
+  const customOverrideIds = new Set((parsed.fc || []).map((c) => c.id));
   const expandedCards = [
     ...(parsed.fc || []),
-    ...INITIAL_FLASHCARDS.filter((c) => !removedCardsSet.has(c.id)).map((c) => {
+    ...INITIAL_FLASHCARDS.filter(
+      (c) => !removedCardsSet.has(c.id) && !customOverrideIds.has(c.id)
+    ).map((c) => {
       const patch = srsPatchMap.get(c.id);
       return patch ? { ...c, ...patch } : { ...c };
     }),

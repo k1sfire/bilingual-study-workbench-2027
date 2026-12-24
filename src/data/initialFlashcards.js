@@ -274,7 +274,7 @@ export const INITIAL_FLASHCARDS = [
     '去；构成最近将来时',
     'Dimanche dernier, je suis allé(e) à la bibliothèque.',
     '上周日我去了图书馆。',
-    '复合过去时用 être（需性数配合）：je suis allé(e) ｜ 未完成过去时：j’allais ｜ 最近将来时：aller + inf.'
+    '复合过去时用 être（需性数配合）：je suis allé(e) ｜ 未完成过去时：j\'allais ｜ 最近将来时：aller + inf.'
   ),
   createCard(
     'fr-04',
@@ -417,7 +417,7 @@ export const INITIAL_FLASHCARDS = [
     '需要……',
     "J'ai besoin de vingt minutes par jour pour garder le rythme.",
     '我每天需要二十分钟来保持节奏。',
-    '后接名词（去掉不定冠词 un/une/des）或动词不定式；代词替代时用 en（j’en ai besoin）'
+    "后接名词（去掉不定冠词 un/une/des）或动词不定式；代词替代时用 en（j'en ai besoin）"
   ),
   createCard(
     'fr-17',

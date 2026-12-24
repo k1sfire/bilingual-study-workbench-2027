@@ -13,6 +13,18 @@
   }
 }
 
+/* Language-specific font stacks to prevent garbled glyphs / misaligned IPA combining marks */
+.font-jp {
+  font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Yu Gothic", "Meiryo", "Noto Sans JP",
+    "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+
+.font-ipa {
+  font-family: "Segoe UI", "Lucida Sans Unicode", "DejaVu Sans", "Charis SIL", "Noto Sans",
+    -apple-system, BlinkMacSystemFont, sans-serif;
+  font-variant-ligatures: none;
+}
+
 /* 3D Flashcard Flip */
 .perspective-1000 {
   perspective: 1200px;
@@ -20,15 +32,19 @@
 
 .transform-style-3d {
   transform-style: preserve-3d;
+  -webkit-transform-style: preserve-3d;
 }
 
 .backface-hidden {
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
+  transform: translateZ(0);
+  -webkit-transform: translateZ(0);
 }
 
 .rotate-y-180 {
-  transform: rotateY(180deg);
+  transform: rotateY(180deg) translateZ(0);
+  -webkit-transform: rotateY(180deg) translateZ(0);
 }
 
 /* Custom subtle scrollbars */

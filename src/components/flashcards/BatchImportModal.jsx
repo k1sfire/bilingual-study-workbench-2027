@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from 'react';
-import { Upload } from 'lucide-react';
+import { Upload, AlertTriangle } from 'lucide-react';
 import { Modal } from '../common/Modal';
-import { parseBatchCards } from '../../hooks/useSRS';
+import { parseBatchCards, hasMojibakeText } from '../../hooks/useSRS';
 
 const SAMPLE_JP = `諦める, あきらめる, 放弃, 最後まで諦めないでください。
 続ける, つづける, 坚持、继续, 毎日105分勉強を続けています。`;
@@ -14,6 +14,7 @@ export function BatchImportModal({ open, onClose, onImport }) {
   const [rawText, setRawText] = useState('');
 
   const previewRows = useMemo(() => parseBatchCards(rawText, lang), [rawText, lang]);
+  const hasGarbledInput = useMemo(() => hasMojibakeText(rawText), [rawText]);
 
   const handleConfirmImport = () => {
     if (previewRows.length === 0) return;
@@ -72,6 +73,15 @@ export function BatchImportModal({ open, onClose, onImport }) {
           placeholder={`每行一条，支持逗号或 Tab 分隔：\n正面, 读音/音标, 中文释义, 例句\n\n也可直接从 Excel / Anki 导出文本复制粘贴`}
           className="w-full p-3.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm font-mono text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-jp"
         />
+
+        {hasGarbledInput && (
+          <div className="rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 px-3.5 py-2.5 flex items-start gap-2 text-xs text-amber-800 dark:text-amber-200">
+            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+            <span>
+              检测到粘贴内容可能包含乱码或损坏字符（如 <code> / U+FFFD</code> 或非 UTF-8 编码），建议改用 UTF-8 编码重新导出后再导入，避免词卡显示异常。
+            </span>
+          </div>
+        )}
 
         {/* Preview */}
         <div className="rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
