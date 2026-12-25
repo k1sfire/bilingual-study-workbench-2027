@@ -5,6 +5,7 @@ import { INITIAL_ROADMAP } from '../data/initialRoadmap';
 import { INITIAL_MISTAKES } from '../data/initialMistakes';
 import { safeGetStorage, safeSetStorage, getTodayKey, formatDateKey, generateId } from '../utils/storage';
 import { smartMergeState, normalizeDeletedIds } from '../utils/mergeData';
+import { playGentleChime } from '../utils/audio';
 
 const STORAGE_KEY = 'bilingual_workbench_2027_state_v1';
 
@@ -38,6 +39,14 @@ export function createInitialState() {
     },
     dailyLogs: {},
     checkIns: {},
+    dailyTaskProgress: {},
+    kanaProgress: {
+      planDays: 10,
+      currentDay: 1,
+      completedDays: {},
+      typingBestStreak: 0,
+      updatedAt: INITIAL_SCHEDULE_TS,
+    },
     taskResources: buildInitialTaskResources(),
     flashcards: INITIAL_FLASHCARDS,
     roadmap: INITIAL_ROADMAP,
@@ -99,6 +108,8 @@ function hydrateState() {
     settings: { ...base.settings, ...(saved.settings || {}) },
     dailyLogs: saved.dailyLogs || {},
     checkIns: saved.checkIns || {},
+    dailyTaskProgress: saved.dailyTaskProgress || {},
+    kanaProgress: { ...base.kanaProgress, ...(saved.kanaProgress || {}) },
     taskResources: { ...base.taskResources, ...(saved.taskResources || {}) },
     flashcards: rawFlashcards.filter(
       (c) => !deletedIds.flashcards[c.id] || (Number(c.updatedAt) || 0) > Number(deletedIds.flashcards[c.id])
@@ -371,6 +382,121 @@ export function useStudyStore() {
       addToast(`专注计时完成！已自动勾选「${task.title}」并累计 ${parts.join('、')}`, 'success', 4500);
     },
     [mutateState, addToast]
+  );
+
+  // --- Dedicated Study Session Quota Progress & Idempotent Auto-Completion ---
+  const updateDailyTaskProgress = useCallback(
+    (taskId, patch) => {
+      const dateKey = getTodayKey();
+      const now = Date.now();
+      mutateState((prev) => {
+        const dayMap = prev.dailyTaskProgress?.[dateKey] || {};
+        const currentEntry = dayMap[taskId] || {};
+        return {
+          ...prev,
+          dailyTaskProgress: {
+            ...(prev.dailyTaskProgress || {}),
+            [dateKey]: {
+              ...dayMap,
+              [taskId]: {
+                ...currentEntry,
+                ...patch,
+                updatedAt: now,
+              },
+              updatedAt: now,
+            },
+          },
+        };
+      });
+    },
+    [mutateState]
+  );
+
+  const completeTaskAutomatically = useCallback(
+    (task) => {
+      if (!task?.id) return;
+      const dateKey = getTodayKey();
+      const now = Date.now();
+      let credited = false;
+
+      mutateState((prev) => {
+        const dayCheckIns = prev.checkIns[dateKey]?.tasks || {};
+        if (dayCheckIns[task.id]?.done) {
+          return prev;
+        }
+        credited = true;
+        const prevLog = prev.dailyLogs[dateKey] || { date: dateKey, jpMinutes: 0, frMinutes: 0 };
+        const addJp = Number(task.jpMinutes) || 0;
+        const addFr = Number(task.frMinutes) || 0;
+
+        return {
+          ...prev,
+          dailyLogs: {
+            ...prev.dailyLogs,
+            [dateKey]: {
+              date: dateKey,
+              jpMinutes: (Number(prevLog.jpMinutes) || 0) + addJp,
+              frMinutes: (Number(prevLog.frMinutes) || 0) + addFr,
+              updatedAt: now,
+            },
+          },
+          checkIns: {
+            ...prev.checkIns,
+            [dateKey]: {
+              tasks: {
+                ...dayCheckIns,
+                [task.id]: {
+                  done: true,
+                  jpMinutes: addJp,
+                  frMinutes: addFr,
+                  completedAt: now,
+                  autoCompleted: true,
+                },
+              },
+              updatedAt: now,
+            },
+          },
+        };
+      });
+
+      if (credited) {
+        playGentleChime('complete');
+        const parts = [];
+        if (task.jpMinutes > 0) parts.push(`日语 +${task.jpMinutes} 分钟`);
+        if (task.frMinutes > 0) parts.push(`法语 +${task.frMinutes} 分钟`);
+        addToast(
+          `任务量已达标！系统已自动打勾「${task.slot}」并累计 ${parts.join('、')}`,
+          'success',
+          4800
+        );
+      }
+    },
+    [mutateState, addToast]
+  );
+
+  // --- Standalone Gojuon Plan Progress ---
+  const updateKanaProgress = useCallback(
+    (patch) => {
+      const now = Date.now();
+      mutateState((prev) => ({
+        ...prev,
+        kanaProgress: {
+          ...(prev.kanaProgress || {
+            planDays: 10,
+            currentDay: 1,
+            completedDays: {},
+            typingBestStreak: 0,
+          }),
+          ...patch,
+          completedDays: {
+            ...(prev.kanaProgress?.completedDays || {}),
+            ...(patch.completedDays || {}),
+          },
+          updatedAt: now,
+        },
+      }));
+    },
+    [mutateState]
   );
 
   // --- Custom Resource Management ---
@@ -714,6 +840,9 @@ export function useStudyStore() {
     updateDifficultyLevels,
     toggleTaskCheckIn,
     settleTimerTask,
+    updateDailyTaskProgress,
+    completeTaskAutomatically,
+    updateKanaProgress,
     addTaskResource,
     removeTaskResource,
     setFlashcards,

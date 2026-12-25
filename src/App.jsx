@@ -17,6 +17,7 @@ import { Modal } from './components/common/Modal';
 import { PostStudyQuizModal } from './components/common/PostStudyQuizModal';
 import { GeminiMnemonicModal } from './components/common/GeminiMnemonicModal';
 import { TodayView } from './components/today/TodayView';
+import { KanaView } from './components/kana/KanaView';
 import { FlashcardsView } from './components/flashcards/FlashcardsView';
 import { RoadmapView } from './components/roadmap/RoadmapView';
 import { MistakesView } from './components/mistakes/MistakesView';
@@ -42,6 +43,7 @@ export default function App() {
   });
 
   const [activeTab, setActiveTab] = useState('today');
+  const [activeSessionTaskId, setActiveSessionTaskId] = useState(null);
   const [settingsSection, setSettingsSection] = useState(null);
   const [dayMode, setDayMode] = useState(() => (new Date().getDay() === 0 ? 'sunday' : 'weekday'));
   const [flashcardPreset, setFlashcardPreset] = useState({ lang: 'all', mode: 'due' });
@@ -293,6 +295,9 @@ export default function App() {
     } else if (target === 'flashcards-leech') {
       setFlashcardPreset({ lang: 'all', mode: 'leech' });
       setActiveTab('flashcards');
+    } else if (target === 'kana' || target === 'kana-chart') {
+      setActiveTab('kana');
+      setActiveSessionTaskId(null);
     } else if (target === 'mistakes') {
       setActiveTab('mistakes');
     } else if (target === 'roadmap') {
@@ -326,14 +331,21 @@ export default function App() {
     tabs: NAV_ITEMS,
     activeTab,
     disabled: hasOpenModal,
-    canSwipeBackSubpage: activeTab === 'sync' && Boolean(settingsSection),
+    canSwipeBackSubpage:
+      (activeTab === 'sync' && Boolean(settingsSection)) ||
+      (activeTab === 'today' && Boolean(activeSessionTaskId)),
     onSwipeBackSubpage: () => {
-      setSettingsSection(null);
+      if (activeTab === 'today' && activeSessionTaskId) {
+        setActiveSessionTaskId(null);
+      } else {
+        setSettingsSection(null);
+      }
       window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
     },
     onSelectTab: (nextTab) => {
       setActiveTab(nextTab);
       setSettingsSection(null);
+      setActiveSessionTaskId(null);
       window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
     },
   });
@@ -352,6 +364,7 @@ export default function App() {
         onTabChange={(tab) => {
           setActiveTab(tab);
           if (tab !== 'sync') setSettingsSection(null);
+          if (tab !== 'today') setActiveSessionTaskId(null);
         }}
         onOpenCloudSync={() => {
           setSettingsSection('cloud');
@@ -372,8 +385,8 @@ export default function App() {
         }`}
       >
         <div key={enterAnim.seq} className={`space-y-5 ${enterAnimClass}`}>
-          {/* Top Full-Width Check-in Calendar Strip (shown on Today & Roadmap; hidden on Flashcards, Mistakes & Settings) */}
-          {activeTab !== 'sync' && activeTab !== 'flashcards' && activeTab !== 'mistakes' && (
+          {/* Top Full-Width Check-in Calendar Strip (shown on Today Overview & Roadmap only) */}
+          {(activeTab === 'roadmap' || (activeTab === 'today' && !activeSessionTaskId)) && (
             <GoalDashboard
               metrics={store.metrics}
               dailyLogs={store.state.dailyLogs}
@@ -388,16 +401,33 @@ export default function App() {
               onDayModeChange={setDayMode}
               state={store.state}
               metrics={store.metrics}
-              onToggleTask={store.toggleTaskCheckIn}
+              activeSessionTaskId={activeSessionTaskId}
+              onEnterSession={(taskId) => {
+                setActiveSessionTaskId(taskId);
+                window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+              }}
+              onExitSession={() => {
+                setActiveSessionTaskId(null);
+                window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+              }}
+              onUpdateTaskProgress={store.updateDailyTaskProgress}
+              onAutoCompleteTask={store.completeTaskAutomatically}
               activeTimerTaskId={timerTask?.id || null}
               isTimerRunning={timerRunning}
               onStartFocusTimer={handleStartFocusTimer}
-              onAddTaskResource={store.addTaskResource}
-              onRemoveTaskResource={store.removeTaskResource}
               onNavigateInternal={handleNavigateInternal}
+              srs={srs}
               onAddMistake={store.addMistake}
               onAddCard={srs.addCard}
               onTriggerPostStudyQuiz={(ctx) => setQuizContext(ctx)}
+              addToast={store.addToast}
+            />
+          )}
+
+          {activeTab === 'kana' && (
+            <KanaView
+              kanaProgress={store.state.kanaProgress}
+              onUpdateKanaProgress={store.updateKanaProgress}
               addToast={store.addToast}
             />
           )}
@@ -478,6 +508,7 @@ export default function App() {
         onTabChange={(tab) => {
           setActiveTab(tab);
           setSettingsSection(null);
+          setActiveSessionTaskId(null);
           window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
         }}
         dueCount={srs.stats.dueCount}

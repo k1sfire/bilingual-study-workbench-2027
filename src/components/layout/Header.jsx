@@ -1,6 +1,7 @@
 import React from 'react';
 import {
   CalendarCheck,
+  Languages,
   Layers,
   Map as MapIcon,
   BookMarked,
@@ -13,6 +14,7 @@ import { SyncStatusBadge } from '../common/SyncStatusBadge';
 
 export const NAV_ITEMS = [
   { id: 'today', label: '今日', fullLabel: '今日 105m', icon: CalendarCheck },
+  { id: 'kana', label: '五十音', fullLabel: '五十音计划与考察', icon: Languages },
   { id: 'flashcards', label: '词卡', fullLabel: '双语 SRS 词卡', icon: Layers },
   { id: 'roadmap', label: '路线', fullLabel: '2027 路线与统计', icon: MapIcon },
   { id: 'mistakes', label: '错题', fullLabel: '双语错题本', icon: BookMarked },
@@ -36,20 +38,15 @@ export function Header({
         activeTab === 'sync' ? 'block' : 'hidden md:block'
       } sticky top-0 z-30 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800`}
     >
-      <div className="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between gap-3">
-        {/* Brand */}
+      <div className="max-w-6xl mx-auto px-4 h-14 sm:h-16 flex items-center justify-between gap-3">
+        {/* Clean Typographic Brand (icon removed per user preference) */}
         <button
           type="button"
           onClick={() => onTabChange('today')}
-          className="flex items-center gap-2.5 text-left min-h-[44px]"
+          className="flex items-center text-left min-h-[44px]"
         >
-          <img
-            src="./icons/icon.svg"
-            alt="Abandon"
-            className="w-9 h-9 rounded-xl shadow-sm shrink-0 ring-1 ring-slate-200/80 dark:ring-slate-700/80"
-          />
           <div className="leading-tight">
-            <div className="font-bold text-sm sm:text-base text-slate-900 dark:text-slate-100 tracking-tight">
+            <div className="font-black text-lg sm:text-xl text-slate-900 dark:text-slate-100 tracking-tight">
               Abandon
             </div>
             <div className="text-[11px] text-slate-500 dark:text-slate-400 hidden sm:block">
@@ -77,7 +74,7 @@ export function Header({
                 key={item.id}
                 type="button"
                 onClick={() => onTabChange(item.id)}
-                className={`min-h-[40px] px-3.5 py-2 rounded-xl text-sm font-medium inline-flex items-center gap-1.5 transition-all ${
+                className={`min-h-[40px] px-3 py-2 rounded-xl text-sm font-medium inline-flex items-center gap-1.5 transition-all ${
                   active
                     ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900 shadow-sm'
                     : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'

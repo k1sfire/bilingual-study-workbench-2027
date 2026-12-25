@@ -1,22 +1,32 @@
-import React, { useState, useMemo } from 'react';
-import { Briefcase, Coffee, Video, BookOpenCheck, CheckCircle2, Compass, ChevronRight } from 'lucide-react';
+import React, { useMemo } from 'react';
+import {
+  Briefcase,
+  Coffee,
+  BookOpenCheck,
+  CheckCircle2,
+  Compass,
+  ChevronRight,
+  Languages,
+} from 'lucide-react';
 import { getAdaptedTasks, getActiveRoadmapStages } from '../../utils/stagePlanner';
 import { TaskCard } from './TaskCard';
-import { VideoDrawer } from './VideoDrawer';
-import { KanaChartModal } from './KanaChartModal';
+import { TaskSessionView } from './TaskSessionView';
 
 export function TodayView({
   dayMode,
   onDayModeChange,
   state,
   metrics,
-  onToggleTask,
+  activeSessionTaskId,
+  onEnterSession,
+  onExitSession,
+  onUpdateTaskProgress,
+  onAutoCompleteTask,
   activeTimerTaskId,
   isTimerRunning,
   onStartFocusTimer,
-  onAddTaskResource,
-  onRemoveTaskResource,
   onNavigateInternal,
+  srs,
   onAddMistake,
   onAddCard,
   onTriggerPostStudyQuiz,
@@ -30,56 +40,39 @@ export function TodayView({
     () => getActiveRoadmapStages(state.roadmap),
     [state.roadmap]
   );
+
   const todayCheckIns = state.checkIns?.[metrics.todayKey]?.tasks || {};
+  const todayProgressMap = state.dailyTaskProgress?.[metrics.todayKey] || {};
 
-  const [kanaChartOpen, setKanaChartOpen] = useState(false);
-  const [videoDrawerState, setVideoDrawerState] = useState({
-    open: false,
-    resource: null,
-    lang: 'jp',
-    taskId: 'wk-evening-jp',
-  });
-
-  const activeTask = useMemo(() => {
-    return tasks.find((t) => t.id === activeTimerTaskId) || tasks[0];
-  }, [tasks, activeTimerTaskId]);
+  const activeSessionTask = useMemo(() => {
+    if (!activeSessionTaskId) return null;
+    return tasks.find((t) => t.id === activeSessionTaskId) || null;
+  }, [tasks, activeSessionTaskId]);
 
   const completedCount = tasks.filter((t) => todayCheckIns[t.id]?.done).length;
 
-  const handleStartTimer = (task) => {
-    onStartFocusTimer?.(task);
-  };
-
-  const handleToggleTaskWithQuiz = (task) => {
-    const wasDone = Boolean(todayCheckIns[task.id]?.done);
-    onToggleTask(task);
-    if (!wasDone) {
-      onTriggerPostStudyQuiz?.({
-        title: `${task.slot} · ${task.title}`,
-        subtitle: `已完成「${task.slot}」，要不要趁热做 5 道巩固练习题检验一下？`,
-        lang: task.lang,
-        stageId: task.stageId || '',
-        geminiPrompt: task.geminiPrompt,
-      });
-    }
-  };
-
-  const handleOpenVideo = (resource, lang, taskId) => {
-    setVideoDrawerState({
-      open: true,
-      resource,
-      lang: lang === 'fr' ? 'fr' : 'jp',
-      taskId: taskId || activeTask?.id || 'wk-evening-jp',
-    });
-  };
-
-  const handleInternalLink = (target) => {
-    if (target === 'kana-chart') {
-      setKanaChartOpen(true);
-      return;
-    }
-    onNavigateInternal?.(target);
-  };
+  // Dedicated Focused Study Page for a specific daily module
+  if (activeSessionTask) {
+    return (
+      <TaskSessionView
+        task={activeSessionTask}
+        progressEntry={todayProgressMap[activeSessionTask.id] || {}}
+        isDone={Boolean(todayCheckIns[activeSessionTask.id]?.done)}
+        isActiveTimer={activeTimerTaskId === activeSessionTask.id}
+        isTimerRunning={activeTimerTaskId === activeSessionTask.id && isTimerRunning}
+        onStartTimer={onStartFocusTimer}
+        onBack={onExitSession}
+        onUpdateTaskProgress={onUpdateTaskProgress}
+        onAutoCompleteTask={onAutoCompleteTask}
+        flashcards={state.flashcards}
+        srs={srs}
+        onAddMistake={onAddMistake}
+        onAddCard={onAddCard}
+        onNavigateInternal={onNavigateInternal}
+        addToast={addToast}
+      />
+    );
+  }
 
   return (
     <div className="space-y-4">
@@ -117,7 +110,7 @@ export function TodayView({
         <div className="text-xs font-medium text-slate-500 dark:text-slate-400 inline-flex items-center gap-1.5">
           <CheckCircle2 className="w-4 h-4 text-emerald-500" />
           <span>
-            今日打卡进度：<strong className="text-slate-900 dark:text-white">{completedCount}</strong> /{' '}
+            今日自动达成：<strong className="text-slate-900 dark:text-white">{completedCount}</strong> /{' '}
             {tasks.length} 项
           </span>
         </div>
@@ -129,7 +122,7 @@ export function TodayView({
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 min-w-0 text-xs">
             <span className="inline-flex items-center gap-1.5 font-bold text-slate-700 dark:text-slate-200 shrink-0">
               <Compass className="w-4 h-4 text-jp" />
-              <span>路线联动</span>
+              <span>当前阶段</span>
             </span>
             {activeStages.jp && (
               <span className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-300 min-w-0">
@@ -137,7 +130,7 @@ export function TodayView({
                 <span className="font-semibold text-jp dark:text-rose-400 shrink-0">
                   {activeStages.jp.week}
                 </span>
-                <span className="truncate max-w-[230px] sm:max-w-[320px]">
+                <span className="truncate max-w-[220px] sm:max-w-[300px]">
                   {activeStages.jp.title}
                 </span>
               </span>
@@ -148,7 +141,7 @@ export function TodayView({
                 <span className="font-semibold text-fr dark:text-blue-400 shrink-0">
                   {activeStages.fr.week}
                 </span>
-                <span className="truncate max-w-[210px] sm:max-w-[260px]">
+                <span className="truncate max-w-[200px] sm:max-w-[250px]">
                   {activeStages.fr.title}
                 </span>
               </span>
@@ -159,121 +152,89 @@ export function TodayView({
             onClick={() => onNavigateInternal?.('roadmap')}
             className="text-xs font-semibold text-slate-500 hover:text-slate-900 dark:hover:text-white inline-flex items-center gap-0.5 shrink-0"
           >
-            <span>切换路线阶段</span>
+            <span>查看路线</span>
             <ChevronRight className="w-3.5 h-3.5" />
           </button>
         </div>
       )}
 
-      {/* Desktop 2-column layout / Mobile stacked (clean without bulky FocusTimerPanel) */}
+      {/* Main Content: Task Module Cards + Compact Right Sidebar on Desktop */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-        {/* Left: Schedule Task Cards */}
         <div className="lg:col-span-8 space-y-3.5">
           {tasks.map((task) => {
-            const customResources = (state.taskResources?.[task.id]?.items || []).filter(
-              (r) => !r.builtIn
-            );
-            const resources = [...(task.resources || []), ...customResources];
             const isDone = Boolean(todayCheckIns[task.id]?.done);
             const isActiveTimer = activeTimerTaskId === task.id;
             return (
               <TaskCard
                 key={task.id}
                 task={task}
-                resources={resources}
+                progressEntry={todayProgressMap[task.id] || {}}
                 isDone={isDone}
                 isActiveTimer={isActiveTimer}
                 isTimerRunning={isActiveTimer && isTimerRunning}
-                onToggleDone={handleToggleTaskWithQuiz}
-                onStartTimer={handleStartTimer}
-                onOpenVideo={(res, lang) => handleOpenVideo(res, lang, task.id)}
-                onNavigateInternal={handleInternalLink}
-                onAddResource={onAddTaskResource}
-                onRemoveResource={onRemoveTaskResource}
+                onEnterSession={(t) => onEnterSession?.(t.id)}
+                onStartTimer={onStartFocusTimer}
               />
             );
           })}
         </div>
 
-        {/* Right: Sticky Video Drawer Launcher & Consolidation Quiz */}
+        {/* Right Sticky Quick Cards */}
         <div className="lg:col-span-4 space-y-3.5 lg:sticky lg:top-20">
-          {/* Quick In-App Video & Consolidation Quiz Card */}
-          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-4 shadow-sm space-y-3">
+          {/* Permanent Gojuon Quick Entrance */}
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-4 shadow-sm space-y-2.5">
             <div className="flex items-center justify-between">
               <h4 className="text-sm font-bold text-slate-900 dark:text-slate-100 inline-flex items-center gap-1.5">
-                <Video className="w-4 h-4 text-jp" />
-                <span>视频精学与课后巩固</span>
+                <Languages className="w-4 h-4 text-jp" />
+                <span>五十音图已独立常驻</span>
               </h4>
-              <span className="text-[11px] text-slate-400">内置题库 + Gemini AI</span>
+              <span className="text-[11px] font-semibold text-jp bg-rose-50 dark:bg-rose-950/60 px-2 py-0.5 rounded-full">
+                含打字题
+              </span>
             </div>
             <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-              每完成一个学习时段会自动弹出课后巩固测验；也可随时打开视频抽屉边看边记，或直接随机抽 5 道题自测。
+              五十音图已拆分为独立常驻模块，内置 7/10/14 天计划、每日分批新学复习、词句语境与日语输入法打字特训。
             </p>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() =>
-                  handleOpenVideo(
-                    {
-                      label: '日本語の森 JLPT 视频',
-                      url: 'https://www.youtube.com/@nihongonomori2013/videos',
-                    },
-                    'jp'
-                  )
-                }
-                className="min-h-[44px] px-3 rounded-xl bg-rose-50 dark:bg-rose-950/50 text-jp dark:text-rose-300 text-xs font-semibold hover:bg-rose-100 dark:hover:bg-rose-900/50 inline-flex items-center justify-center gap-1.5 transition-colors"
-              >
-                <Video className="w-4 h-4" />
-                <span>打开视频抽屉</span>
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  onTriggerPostStudyQuiz?.({
-                    title: activeTask ? `${activeTask.slot} · ${activeTask.title}` : '双语随堂自测',
-                    subtitle: '随时检验当前路线阶段的核心掌握度',
-                    lang: activeTask?.lang || 'both',
-                    stageId: activeTask?.stageId || '',
-                    geminiPrompt: activeTask?.geminiPrompt,
-                  })
-                }
-                className="min-h-[44px] px-3 rounded-xl bg-blue-50 dark:bg-blue-950/50 text-fr dark:text-blue-300 text-xs font-semibold hover:bg-blue-100 dark:hover:bg-blue-900/50 inline-flex items-center justify-center gap-1.5 transition-colors"
-              >
-                <BookOpenCheck className="w-4 h-4" />
-                <span>随堂巩固测验</span>
-              </button>
+            <button
+              type="button"
+              onClick={() => onNavigateInternal?.('kana')}
+              className="w-full min-h-[42px] px-3 rounded-xl bg-rose-50 dark:bg-rose-950/50 text-jp dark:text-rose-300 text-xs font-bold hover:bg-rose-100 dark:hover:bg-rose-900/50 inline-flex items-center justify-center gap-1.5 transition-colors"
+            >
+              <span>前往五十音计划与打字考察</span>
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
+
+          {/* Extra Random Consolidation Quiz */}
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-4 shadow-sm space-y-2.5">
+            <div className="flex items-center justify-between">
+              <h4 className="text-sm font-bold text-slate-900 dark:text-slate-100 inline-flex items-center gap-1.5">
+                <BookOpenCheck className="w-4 h-4 text-fr" />
+                <span>自由随堂加练</span>
+              </h4>
+              <span className="text-[11px] text-slate-400">内置题库 + Gemini</span>
             </div>
+            <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+              每个学习模块完成后都会自动打勾累计时长；若想额外巩固，可随时随机抽 5 道双语题加练。
+            </p>
+            <button
+              type="button"
+              onClick={() =>
+                onTriggerPostStudyQuiz?.({
+                  title: '双语随堂自由加练',
+                  subtitle: '随时检验当前路线阶段的核心掌握度',
+                  lang: 'both',
+                  stageId: activeStages.jp?.itemId || '',
+                })
+              }
+              className="w-full min-h-[42px] px-3 rounded-xl bg-blue-50 dark:bg-blue-950/50 text-fr dark:text-blue-300 text-xs font-bold hover:bg-blue-100 dark:hover:bg-blue-900/50 inline-flex items-center justify-center gap-1.5 transition-colors"
+            >
+              <BookOpenCheck className="w-4 h-4" />
+              <span>随机抽 5 道双语巩固题</span>
+            </button>
           </div>
         </div>
       </div>
-
-      {/* Embedded Video Focus Drawer */}
-      <VideoDrawer
-        open={videoDrawerState.open}
-        onClose={() => setVideoDrawerState((prev) => ({ ...prev, open: false }))}
-        resource={videoDrawerState.resource}
-        defaultLang={videoDrawerState.lang}
-        activeStageHint={
-          videoDrawerState.lang === 'fr'
-            ? activeStages.fr?.title || '法语入门与 RFI 精听'
-            : activeStages.jp?.title || '日语五十音与 JLPT 精讲'
-        }
-        onPinToTask={
-          onAddTaskResource
-            ? (label, url) => onAddTaskResource(videoDrawerState.taskId || 'wk-evening-jp', label, url)
-            : null
-        }
-        onAddMistake={onAddMistake}
-        onAddCard={onAddCard}
-        addToast={addToast}
-      />
-
-      {/* Interactive Gojuon & Basic Greetings Chart Modal */}
-      <KanaChartModal
-        open={kanaChartOpen}
-        onClose={() => setKanaChartOpen(false)}
-        addToast={addToast}
-      />
     </div>
   );
 }

@@ -130,6 +130,8 @@ export function encodeCompactSyncCode(state) {
     s: state.settings,
     dl: state.dailyLogs || {},
     ci: state.checkIns || {},
+    dp: state.dailyTaskProgress || {},
+    kp: state.kanaProgress || null,
     tr: trChanged,
     fs: builtInSrs,
     fc: customCards,
@@ -275,6 +277,14 @@ export function decodeCompactSyncCode(code) {
     settings: parsed.s,
     dailyLogs: parsed.dl || {},
     checkIns: parsed.ci || {},
+    dailyTaskProgress: parsed.dp || {},
+    kanaProgress: parsed.kp || {
+      planDays: 10,
+      currentDay: 1,
+      completedDays: {},
+      typingBestStreak: 0,
+      updatedAt: INITIAL_SCHEDULE_TS,
+    },
     taskResources: expandedTaskResources,
     flashcards: expandedCards,
     roadmap: expandedRoadmap,
@@ -445,11 +455,39 @@ export function smartMergeState(localState, remoteState) {
 
   const mergedDeletedIds = mergeTombstones(localState.deletedIds, remoteState.deletedIds);
 
+  const localKp = localState.kanaProgress || {
+    planDays: 10,
+    currentDay: 1,
+    completedDays: {},
+    typingBestStreak: 0,
+    updatedAt: 0,
+  };
+  const remoteKp = remoteState.kanaProgress || null;
+  const mergedKanaProgress = remoteKp
+    ? {
+        ...(Number(remoteKp.updatedAt || 0) >= Number(localKp.updatedAt || 0) ? remoteKp : localKp),
+        completedDays: {
+          ...(localKp.completedDays || {}),
+          ...(remoteKp.completedDays || {}),
+        },
+        typingBestStreak: Math.max(
+          Number(localKp.typingBestStreak) || 0,
+          Number(remoteKp.typingBestStreak) || 0
+        ),
+        updatedAt: Math.max(Number(localKp.updatedAt) || 0, Number(remoteKp.updatedAt) || 0),
+      }
+    : localKp;
+
   return {
     ...localState,
     settings: mergedSettings,
     dailyLogs: mergeRecordMap(localState.dailyLogs, remoteState.dailyLogs),
     checkIns: mergeRecordMap(localState.checkIns, remoteState.checkIns),
+    dailyTaskProgress: mergeRecordMap(
+      localState.dailyTaskProgress || {},
+      remoteState.dailyTaskProgress || {}
+    ),
+    kanaProgress: mergedKanaProgress,
     taskResources: mergeTaskResources(localState.taskResources, remoteState.taskResources),
     flashcards: mergeById(localState.flashcards, remoteState.flashcards, mergedDeletedIds.flashcards),
     roadmap: mergeRoadmap(localState.roadmap, remoteState.roadmap, mergedDeletedIds.roadmap),
