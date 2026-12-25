@@ -1,7 +1,8 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
   ArrowLeft,
   CheckCircle2,
+  XCircle,
   Timer,
   Video,
   Volume2,
@@ -14,12 +15,24 @@ import {
   Award,
   Sparkles,
   ChevronRight,
+  Grid,
+  Keyboard,
 } from 'lucide-react';
 import { computeTaskQuotaStatus } from '../../utils/stagePlanner';
 import { buildBilibiliEmbedUrl, buildBilibiliWatchUrl } from '../../data/bilibiliVideos';
+import {
+  KANA_ROW_MAP,
+  KANA_CONTEXT_WORDS,
+  generateKanaMorningWarmup,
+  generateKanaEveningExam,
+} from '../../data/kanaCurriculum';
 import { parseVideoEmbed } from '../../utils/youtube';
 import { pickLocalQuizQuestions } from '../../data/quizBank';
 import { speakText } from '../../utils/audio';
+
+function normalizeKanaInput(val = '') {
+  return String(val).trim().replace(/\s+/g, '').toLowerCase();
+}
 
 export function TaskSessionView({
   task,
@@ -29,8 +42,11 @@ export function TaskSessionView({
   isTimerRunning,
   onStartTimer,
   onBack,
+  onOpenKanaChart,
   onUpdateTaskProgress,
   onAutoCompleteTask,
+  onUpdateKanaProgress,
+  onGraduateGojuonStage,
   flashcards,
   srs,
   onAddMistake,
@@ -40,13 +56,48 @@ export function TaskSessionView({
 }) {
   const quota = task?.quota || {};
   const quotaStatus = computeTaskQuotaStatus(task, progressEntry, isDone);
+  const isGojuonTask = task.stageId === 'q1-1' && Boolean(task.kanaBatch);
+  const dayPlan = task.kanaBatch?.dayPlan || null;
+
+  const kanaAdvancedRef = useRef(false);
 
   // Trigger automatic check-off & minute credit the instant all quotas finish!
   useEffect(() => {
     if (!isDone && quotaStatus.allDone) {
       onAutoCompleteTask?.(task);
+      // If Evening Gojuon exam finished, automatically mark today's Day X passed in kanaProgress
+      if (isGojuonTask && quota.kanaExamTarget > 0 && dayPlan && !kanaAdvancedRef.current) {
+        kanaAdvancedRef.current = true;
+        const planDays = task.kanaBatch.planDays || 10;
+        const dayKey = `${planDays}-${dayPlan.day}`;
+        onUpdateKanaProgress?.({
+          completedDays: {
+            [dayKey]: { passedAt: Date.now(), accuracy: 100 },
+          },
+          currentDay: Math.min(planDays, dayPlan.day + 1),
+        });
+      }
     }
-  }, [isDone, quotaStatus.allDone, onAutoCompleteTask, task]);
+  }, [
+    isDone,
+    quotaStatus.allDone,
+    onAutoCompleteTask,
+    task,
+    isGojuonTask,
+    quota.kanaExamTarget,
+    dayPlan,
+    onUpdateKanaProgress,
+  ]);
+
+  const [speakingKey, setSpeakingKey] = useState('');
+  const playJpAudio = (text, key = '') => {
+    if (key) setSpeakingKey(key);
+    const res = speakText(text, 'jp', 0.9, {
+      onError: (msg) => addToast?.(msg, 'warning'),
+    });
+    if (!res.ok && res.reason) addToast?.(res.reason, 'warning');
+    if (key) setTimeout(() => setSpeakingKey((c) => (c === key ? '' : c)), 750);
+  };
 
   // ===================== 1. EMBEDDED SHORT BILIBILI VIDEO STATE =====================
   const curatedVideos = task.videos || [];
@@ -68,7 +119,6 @@ export function TaskSessionView({
     e.preventDefault();
     const raw = customVideoUrl.trim();
     if (!raw) return;
-    // Allow pasting bare BV ID like BV1KhkdYEEEc
     const normalized = /^BV[0-9A-Za-z]+$/i.test(raw)
       ? `https://www.bilibili.com/video/${raw}/`
       : raw;
@@ -83,7 +133,7 @@ export function TaskSessionView({
       originalUrl: parsed.originalUrl,
     });
     setCustomVideoUrl('');
-    addToast?.('已直接内嵌加载你的自定义视频！', 'success');
+    addToast?.('已直接内嵌加载自定义视频！', 'success');
   };
 
   const handleSaveQuickNote = (type) => {
@@ -118,17 +168,132 @@ export function TaskSessionView({
 
   const handleMarkVideoDone = () => {
     onUpdateTaskProgress?.(task.id, { videoDone: true });
-    addToast?.('已记录本节 B站短视频精学完成！', 'success', 2200);
+    addToast?.(
+      isGojuonTask ? '已完成本节口诀视频与假名点读，继续下方读写打字考察吧！' : '已记录本节短视频精学完成！',
+      'success',
+      2400
+    );
   };
 
-  // ===================== 2. INLINE JP FLASHCARD RUNNER (Morning / Sunday JP) =====================
+  // ===================== 2. GOJUON BATCH PREVIEW + INTERACTIVE EXAM (listen / read / IME typing!) =====================
+  const dayNewRows = useMemo(
+    () => (dayPlan?.newRows || []).map((id) => KANA_ROW_MAP.get(id)).filter(Boolean),
+    [dayPlan]
+  );
+  const dayReviewRows = useMemo(
+    () => (dayPlan?.reviewRows || []).map((id) => KANA_ROW_MAP.get(id)).filter(Boolean),
+    [dayPlan]
+  );
+  const dayContextWords = useMemo(() => {
+    if (!dayPlan) return [];
+    const ids = new Set([...(dayPlan.newRows || []), ...(dayPlan.reviewRows || [])]);
+    return KANA_CONTEXT_WORDS.filter((w) => ids.has(w.rowId)).slice(0, 4);
+  }, [dayPlan]);
+
+  const kanaTargetCount = quota.kanaWarmupTarget || quota.kanaExamTarget || 0;
+  const kanaProgressKey = quota.kanaWarmupTarget > 0 ? 'kanaWarmupDone' : 'kanaExamDone';
+
+  const [kanaQuestions, setKanaQuestions] = useState(() => {
+    if (!isGojuonTask || !dayPlan || kanaTargetCount <= 0) return [];
+    return quota.kanaWarmupTarget > 0
+      ? generateKanaMorningWarmup(dayPlan)
+      : generateKanaEveningExam(dayPlan);
+  });
+  const [kanaIdx, setKanaIdx] = useState(0);
+  const [kanaPicked, setKanaPicked] = useState(null);
+  const [kanaTyped, setKanaTyped] = useState('');
+  const [kanaTypingState, setKanaTypingState] = useState(null); // null | 'correct' | 'wrong'
+  const [kanaCorrectCount, setKanaCorrectCount] = useState(0);
+  const [allowRomajiFallback, setAllowRomajiFallback] = useState(false);
+  const kanaComposingRef = useRef(false);
+  const kanaInputRef = useRef(null);
+
+  const currentKanaQ = kanaQuestions[kanaIdx] || null;
+  const kanaDoneCount = isDone
+    ? kanaTargetCount
+    : Math.min(kanaTargetCount, Number(progressEntry?.[kanaProgressKey]) || 0);
+  const kanaAllDone = kanaTargetCount > 0 && kanaDoneCount >= kanaTargetCount;
+
+  useEffect(() => {
+    if (!currentKanaQ) return;
+    if (currentKanaQ.type === 'ime_typing') {
+      setTimeout(() => kanaInputRef.current?.focus(), 80);
+    }
+  }, [kanaIdx, currentKanaQ]);
+
+  const handleKanaPick = (idx) => {
+    if (kanaPicked !== null || !currentKanaQ) return;
+    setKanaPicked(idx);
+    if (idx === currentKanaQ.answerIndex) {
+      setKanaCorrectCount((c) => c + 1);
+    }
+    const nextDone = Math.min(kanaTargetCount, kanaDoneCount + 1);
+    onUpdateTaskProgress?.(task.id, { [kanaProgressKey]: nextDone });
+  };
+
+  const handleKanaTypingSubmit = (e) => {
+    e?.preventDefault();
+    if (!currentKanaQ || kanaTypingState !== null) return;
+    const norm = normalizeKanaInput(kanaTyped);
+    if (!norm) return;
+
+    const matchKana = (currentKanaQ.expectedAnswers || []).some(
+      (a) => normalizeKanaInput(a) === norm
+    );
+    const matchRomaji =
+      allowRomajiFallback &&
+      (currentKanaQ.romajiFallback || []).some((a) => normalizeKanaInput(a) === norm);
+
+    if (!matchKana && !matchRomaji) {
+      const looksRomaji =
+        !allowRomajiFallback &&
+        (currentKanaQ.romajiFallback || []).some((a) => normalizeKanaInput(a) === norm);
+      if (looksRomaji) {
+        addToast?.('请切换日语输入法输入假名（或勾选右侧「允许罗马音」）', 'info', 2600);
+        return;
+      }
+      setKanaTypingState('wrong');
+    } else {
+      setKanaTypingState('correct');
+      setKanaCorrectCount((c) => c + 1);
+      playJpAudio(currentKanaQ.audioText);
+    }
+    const nextDone = Math.min(kanaTargetCount, kanaDoneCount + 1);
+    onUpdateTaskProgress?.(task.id, { [kanaProgressKey]: nextDone });
+  };
+
+  const handleKanaNext = () => {
+    if (kanaIdx + 1 < kanaQuestions.length) {
+      setKanaIdx((i) => i + 1);
+      setKanaPicked(null);
+      setKanaTyped('');
+      setKanaTypingState(null);
+    }
+  };
+
+  const handleKanaRestart = () => {
+    if (!dayPlan) return;
+    setKanaQuestions(
+      quota.kanaWarmupTarget > 0
+        ? generateKanaMorningWarmup(dayPlan)
+        : generateKanaEveningExam(dayPlan)
+    );
+    setKanaIdx(0);
+    setKanaPicked(null);
+    setKanaTyped('');
+    setKanaTypingState(null);
+    setKanaCorrectCount(0);
+  };
+
+  // ===================== 3. INLINE JP FLASHCARD REVIEW (Stage 2+ ONLY: q1-2 onward!) =====================
   const jpCardsPool = useMemo(() => {
+    if (!quota.jpCardsTarget) return [];
     const now = Date.now();
     const jpOnly = (flashcards || []).filter((c) => c.lang === 'jp');
     const due = jpOnly.filter((c) => (c.nextReviewAt || 0) <= now);
     const rest = jpOnly.filter((c) => (c.nextReviewAt || 0) > now);
     return [...due, ...rest];
-  }, [flashcards]);
+  }, [flashcards, quota.jpCardsTarget]);
 
   const [cardCursor, setCardCursor] = useState(0);
   const [cardFlipped, setCardFlipped] = useState(false);
@@ -142,11 +307,10 @@ export function TaskSessionView({
     srs?.reviewCard?.(currentJpCard.id, quality);
     setCardFlipped(false);
     setCardCursor((c) => c + 1);
-    const nextDone = jpCardsDone + 1;
-    onUpdateTaskProgress?.(task.id, { jpCardsDone: nextDone });
+    onUpdateTaskProgress?.(task.id, { jpCardsDone: jpCardsDone + 1 });
   };
 
-  // ===================== 3. INLINE QUIZ / FR WARM-UP RUNNER =====================
+  // ===================== 4. INLINE QUIZ / FR WARM-UP RUNNER =====================
   const quizTargetCount = quota.quizTarget || quota.frDrillTarget || 0;
   const quizLang = quota.frDrillTarget > 0 ? 'fr' : task.lang === 'fr' ? 'fr' : 'jp';
   const quizFieldKey = quota.frDrillTarget > 0 ? 'frDrillDone' : 'quizDone';
@@ -204,13 +368,16 @@ export function TaskSessionView({
 
   const accentBorder =
     task.lang === 'jp'
-      ? 'border-jp/40'
+      ? 'border-jp/30'
       : task.lang === 'fr'
-      ? 'border-fr/40'
-      : 'border-slate-300 dark:border-slate-700';
+      ? 'border-fr/30'
+      : 'border-slate-200 dark:border-slate-800';
+
+  const isLastGojuonDay =
+    isGojuonTask && dayPlan && task.kanaBatch && dayPlan.day >= task.kanaBatch.planDays;
 
   return (
-    <div className="space-y-4">
+    <div className="max-w-3xl mx-auto space-y-4">
       {/* Top Focused Session Header */}
       <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-4 shadow-sm space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -223,24 +390,36 @@ export function TaskSessionView({
             <span>返回今日任务</span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => onStartTimer?.(task)}
-            className={`min-h-[40px] px-3.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
-              isActiveTimer
-                ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900'
-                : 'bg-rose-50 dark:bg-rose-950/50 text-jp dark:text-rose-300 border border-rose-200 dark:border-rose-800'
-            }`}
-          >
-            <Timer className={`w-4 h-4 ${isTimerRunning ? 'animate-pulse' : ''}`} />
-            <span>
-              {isActiveTimer
-                ? isTimerRunning
-                  ? '底边计时运行中（点击暂停）'
-                  : '底边计时已暂停（点击继续）'
-                : `开启 ${task.minutes}m 底边小计时器`}
-            </span>
-          </button>
+          <div className="flex items-center gap-1.5">
+            {task.lang !== 'fr' && onOpenKanaChart && (
+              <button
+                type="button"
+                onClick={onOpenKanaChart}
+                className="min-h-[40px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-slate-50 dark:hover:bg-slate-800"
+              >
+                <Grid className="w-3.5 h-3.5 text-jp" />
+                <span>五十音图</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => onStartTimer?.(task)}
+              className={`min-h-[40px] px-3 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
+                isActiveTimer
+                  ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900'
+                  : 'bg-rose-50 dark:bg-rose-950/50 text-jp dark:text-rose-300 border border-rose-200 dark:border-rose-800'
+              }`}
+            >
+              <Timer className={`w-4 h-4 ${isTimerRunning ? 'animate-pulse' : ''}`} />
+              <span>
+                {isActiveTimer
+                  ? isTimerRunning
+                    ? '计时中'
+                    : '已暂停'
+                  : `${task.minutes}m 计时`}
+              </span>
+            </button>
+          </div>
         </div>
 
         <div>
@@ -251,7 +430,6 @@ export function TaskSessionView({
                 {task.stageBadge}
               </span>
             )}
-            <span className="font-mono font-bold text-slate-500">{task.minutes}m 达标时长</span>
           </div>
           <h2 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white mt-1">
             {task.title}
@@ -301,38 +479,54 @@ export function TaskSessionView({
             </div>
             <div>
               <div className="text-sm font-bold text-emerald-900 dark:text-emerald-200">
-                本模块今日任务量已全部达成，系统已自动打勾！
+                本节任务量已全部达成，系统已自动打勾！
               </div>
               <div className="text-xs text-emerald-700 dark:text-emerald-300 mt-0.5">
-                已自动计入今日学习时长（
+                已自动累计{' '}
                 {[
                   task.jpMinutes > 0 ? `日语 +${task.jpMinutes}m` : '',
                   task.frMinutes > 0 ? `法语 +${task.frMinutes}m` : '',
                 ]
                   .filter(Boolean)
                   .join(' · ')}
-                ），你也可以继续在本页自由巩固。
+                {isGojuonTask && quota.kanaExamTarget > 0
+                  ? '，并已为你点亮今日五十音进度！'
+                  : '。'}
               </div>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={onBack}
-            className="min-h-[40px] px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shrink-0"
-          >
-            返回今日总览
-          </button>
+
+          <div className="flex flex-wrap gap-2">
+            {isLastGojuonDay && onGraduateGojuonStage && (
+              <button
+                type="button"
+                onClick={onGraduateGojuonStage}
+                className="min-h-[40px] px-4 rounded-xl bg-jp hover:bg-jp-dark text-white text-xs font-bold"
+              >
+                五十音已毕业 → 进阶动词变形
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onBack}
+              className="min-h-[40px] px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shrink-0"
+            >
+              返回今日任务
+            </button>
+          </div>
         </div>
       )}
 
-      {/* ===================== MODULE A: EMBEDDED SHORT BILIBILI VIDEO ===================== */}
+      {/* ===================== MODULE A: EMBEDDED SHORT BILIBILI VIDEO (+ Gojuon Batch Preview) ===================== */}
       {quota.videoTarget > 0 && (
         <section className={`bg-white dark:bg-slate-900 rounded-2xl border ${accentBorder} p-4 sm:p-5 shadow-sm space-y-4`}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <div className="inline-flex items-center gap-1.5 text-xs font-bold text-jp dark:text-rose-400">
                 <Video className="w-4 h-4" />
-                <span>步骤 1 · B站高赞短视频直接内嵌精学（不跳出应用）</span>
+                <span>
+                  步骤 1 · {isGojuonTask ? 'B站口诀短视频 + 今日新学假名点读' : 'B站高赞短视频直接内嵌精学'}
+                </span>
               </div>
               <h3 className="text-base font-bold text-slate-900 dark:text-white mt-0.5">
                 {activeCustomEmbed ? activeCustomEmbed.title : activeVideo?.title || '精选短视频'}
@@ -342,7 +536,7 @@ export function TaskSessionView({
             {progressEntry?.videoDone || isDone ? (
               <span className="px-3 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 text-xs font-bold inline-flex items-center gap-1">
                 <CheckCircle2 className="w-4 h-4" />
-                短视频已达标
+                已完成精学
               </span>
             ) : (
               <button
@@ -351,7 +545,7 @@ export function TaskSessionView({
                 className="min-h-[40px] px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-xs"
               >
                 <CheckCircle2 className="w-4 h-4" />
-                <span>我已看完本节精讲</span>
+                <span>{isGojuonTask ? '我已看完并跟读完毕' : '我已看完本节精讲'}</span>
               </button>
             )}
           </div>
@@ -359,7 +553,7 @@ export function TaskSessionView({
           {/* Curated Short Video Switcher Chips */}
           {curatedVideos.length > 0 && (
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-              {curatedVideos.map((vid, idx) => {
+              {curatedVideos.slice(0, 3).map((vid, idx) => {
                 const selected = !activeCustomEmbed && selectedVideoIdx === idx;
                 return (
                   <button
@@ -384,14 +578,13 @@ export function TaskSessionView({
                     <div className="text-xs font-bold mt-1 line-clamp-2 leading-snug">
                       {vid.title}
                     </div>
-                    <div className="text-[10px] text-slate-400 mt-1 truncate">UP：{vid.author}</div>
                   </button>
                 );
               })}
             </div>
           )}
 
-          {/* Direct Embedded Bilibili Player (16:9 responsive iframe) */}
+          {/* Direct Embedded Bilibili Player */}
           {activeEmbedUrl && (
             <div className="space-y-2">
               <div className="relative w-full aspect-video rounded-2xl overflow-hidden bg-slate-950 border border-slate-200 dark:border-slate-800 shadow-inner">
@@ -417,7 +610,7 @@ export function TaskSessionView({
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1 text-jp hover:underline font-medium shrink-0"
                   >
-                    <span>去B站原页看评论</span>
+                    <span>去B站原页</span>
                     <ExternalLink className="w-3 h-3" />
                   </a>
                 </div>
@@ -425,31 +618,133 @@ export function TaskSessionView({
             </div>
           )}
 
-          {/* Inline Custom BV Swap + Quick Note Capture */}
+          {/* If Gojuon Evening: Show Today's New Rows + Review Rows + Context Words right below the short video */}
+          {isGojuonTask && dayPlan && (
+            <div className="space-y-3 pt-3 border-t border-slate-100 dark:border-slate-800">
+              {dayNewRows.length > 0 && (
+                <div className="space-y-2">
+                  <div className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                    今日新学行（点按听发音 · 记字源助记）
+                  </div>
+                  {dayNewRows.map((row) => (
+                    <div key={row.id} className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                      {row.items.map((it) => {
+                        const key = `eve-new-${it.hira}`;
+                        const playing = speakingKey === key;
+                        return (
+                          <button
+                            key={it.hira}
+                            type="button"
+                            onClick={() => playJpAudio(it.hira, key)}
+                            className={`p-2.5 rounded-xl border text-left transition-all active:scale-95 ${
+                              playing
+                                ? 'bg-jp text-white border-jp'
+                                : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 hover:border-jp/60'
+                            }`}
+                          >
+                            <div className="flex items-baseline justify-between">
+                              <span className="font-jp font-black text-xl leading-none">
+                                {it.hira}
+                                <span className={`text-xs ml-1 font-bold ${playing ? 'text-rose-100' : 'text-slate-400'}`}>
+                                  {it.kata}
+                                </span>
+                              </span>
+                              <span className={`text-xs font-mono font-bold ${playing ? 'text-white' : 'text-jp'}`}>
+                                {it.romaji}
+                              </span>
+                            </div>
+                            <p className={`text-[10px] mt-1 leading-snug ${playing ? 'text-rose-50' : 'text-slate-500 dark:text-slate-400'}`}>
+                              {it.mnemonic}
+                            </p>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {dayReviewRows.length > 0 && (
+                <div className="space-y-1.5">
+                  <div className="text-xs font-bold text-slate-500">今日复习行（轻点回顾）</div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {dayReviewRows.flatMap((r) => r.items).map((it) => {
+                      const key = `eve-rev-${it.hira}`;
+                      const playing = speakingKey === key;
+                      return (
+                        <button
+                          key={key}
+                          type="button"
+                          onClick={() => playJpAudio(it.hira, key)}
+                          className={`min-h-[36px] px-2.5 rounded-lg border text-xs font-jp inline-flex items-center gap-1 ${
+                            playing
+                              ? 'bg-fr text-white border-fr'
+                              : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+                          }`}
+                        >
+                          <span className="font-bold">{it.hira}</span>
+                          <span className={playing ? 'text-blue-100' : 'text-slate-400'}>{it.kata}</span>
+                          <span className="font-mono text-[10px] opacity-80">{it.romaji}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {dayContextWords.length > 0 && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {dayContextWords.map((w) => (
+                    <button
+                      key={w.kana}
+                      type="button"
+                      onClick={() => playJpAudio(w.sentence, `w-${w.kana}`)}
+                      className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700 text-left flex items-center justify-between gap-2 hover:border-emerald-400"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-slate-900 dark:text-white">
+                          <span className="font-jp text-sm mr-1.5">{w.kana}</span>
+                          <span className="text-slate-500 font-normal">
+                            {w.kanji} · {w.zh} ({w.romaji})
+                          </span>
+                        </div>
+                        <div className="font-jp text-[11px] text-slate-500 truncate mt-0.5">
+                          {w.sentence} ({w.sentenceZh})
+                        </div>
+                      </div>
+                      <Volume2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Custom BV Swap + Quick Note Capture */}
           <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-            <form onSubmit={handleLoadCustomVideo} className="flex-1 min-w-[220px] flex gap-1.5">
+            <form onSubmit={handleLoadCustomVideo} className="flex-1 min-w-[200px] flex gap-1.5">
               <input
                 type="text"
                 value={customVideoUrl}
                 onChange={(e) => setCustomVideoUrl(e.target.value)}
-                placeholder="想换别的课？粘贴 B站 BV号 或视频链接直接内嵌..."
+                placeholder="粘贴 B站 BV号/链接 可替换内嵌视频..."
                 className="flex-1 min-h-[38px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-jp"
               />
               <button
                 type="submit"
                 className="min-h-[38px] px-3 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-semibold shrink-0"
               >
-                内嵌播放
+                换课
               </button>
             </form>
 
             <button
               type="button"
               onClick={() => setQuickNoteOpen((v) => !v)}
-              className="min-h-[38px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 hover:bg-slate-50 dark:hover:bg-slate-800"
+              className="min-h-[38px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5"
             >
               <BookmarkPlus className="w-4 h-4 text-jp" />
-              <span>{quickNoteOpen ? '收起随堂笔记' : '边看边记生词/错题'}</span>
+              <span>{quickNoteOpen ? '收起笔记' : '记笔记/错题'}</span>
             </button>
           </div>
 
@@ -476,7 +771,7 @@ export function TaskSessionView({
                   className="min-h-[38px] px-3 rounded-xl bg-jp text-white text-xs font-semibold inline-flex items-center gap-1"
                 >
                   <PlusCircle className="w-3.5 h-3.5" />
-                  <span>存为 SRS 词卡</span>
+                  <span>存为词卡</span>
                 </button>
                 <button
                   type="button"
@@ -492,7 +787,266 @@ export function TaskSessionView({
         </section>
       )}
 
-      {/* ===================== MODULE B: INLINE JP FLASHCARD REVIEW (Morning / Sunday) ===================== */}
+      {/* ===================== MODULE B: GOJUON INTERACTIVE DRILL & IME TYPING EXAM (q1-1) ===================== */}
+      {isGojuonTask && kanaTargetCount > 0 && (
+        <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 shadow-sm space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div className="inline-flex items-center gap-1.5 text-xs font-bold text-jp dark:text-rose-400">
+                <Keyboard className="w-4 h-4" />
+                <span>
+                  {quota.kanaWarmupTarget > 0
+                    ? `步骤 1 · 今日五十音听读热身（Day ${dayPlan?.day}）`
+                    : `步骤 2 · 五十音读写与日语打字考察（Day ${dayPlan?.day}）`}
+                </span>
+              </div>
+              <h3 className="text-base font-bold text-slate-900 dark:text-white mt-0.5">
+                完成 {kanaTargetCount} 题即达标（进度 {kanaDoneCount}/{kanaTargetCount} 题）
+              </h3>
+            </div>
+
+            {kanaAllDone && (
+              <div className="flex items-center gap-2">
+                <span className="px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 text-xs font-bold inline-flex items-center gap-1">
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  考察达标
+                </span>
+                <button
+                  type="button"
+                  onClick={handleKanaRestart}
+                  className="min-h-[34px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300 inline-flex items-center gap-1"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>再练一轮</span>
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Morning Gojuon quick row preview (so beginner sees today's rows before answering!) */}
+          {quota.kanaWarmupTarget > 0 && dayNewRows.length > 0 && (
+            <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700 p-3 space-y-2">
+              <div className="text-[11px] font-bold text-slate-500">
+                本日新学假名速览（点按听读后再做下方热身题）：
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {dayNewRows.flatMap((r) => r.items).map((it) => {
+                  const key = `m-new-${it.hira}`;
+                  const playing = speakingKey === key;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => playJpAudio(it.hira, key)}
+                      className={`min-h-[40px] px-2.5 rounded-xl border font-jp inline-flex items-center gap-1.5 text-sm transition-all ${
+                        playing
+                          ? 'bg-jp text-white border-jp'
+                          : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white'
+                      }`}
+                    >
+                      <span className="font-bold">{it.hira}</span>
+                      <span className={`text-xs ${playing ? 'text-rose-100' : 'text-slate-400'}`}>
+                        {it.kata}
+                      </span>
+                      <span className={`font-mono text-[10px] ${playing ? 'text-white' : 'text-jp'}`}>
+                        {it.romaji}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Active Kana Question Card */}
+          {currentKanaQ && (
+            <div className="space-y-3.5 pt-1">
+              <div className="flex items-center justify-between text-xs text-slate-500">
+                <span className="px-2.5 py-0.5 rounded-full bg-rose-50 dark:bg-rose-950/60 text-jp dark:text-rose-300 font-bold">
+                  {currentKanaQ.typeLabel}
+                </span>
+                <span className="font-mono">
+                  第 {kanaIdx + 1} / {kanaQuestions.length} 题 · 答对 {kanaCorrectCount} 题
+                </span>
+              </div>
+
+              <p className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
+                {currentKanaQ.prompt}
+              </p>
+
+              <div className="flex flex-wrap items-center gap-3">
+                {currentKanaQ.bigSymbol && (
+                  <div className="px-5 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-jp text-3xl font-black text-slate-900 dark:text-white">
+                    {currentKanaQ.bigSymbol}
+                  </div>
+                )}
+                {currentKanaQ.audioText && (
+                  <button
+                    type="button"
+                    onClick={() => playJpAudio(currentKanaQ.audioText, 'q-audio')}
+                    className="min-h-[44px] px-4 rounded-xl bg-rose-50 dark:bg-rose-950/60 text-jp dark:text-rose-300 border border-rose-200 dark:border-rose-800 text-xs sm:text-sm font-semibold inline-flex items-center gap-2"
+                  >
+                    <Volume2 className="w-4 h-4" />
+                    <span>播放标准读音</span>
+                  </button>
+                )}
+              </div>
+
+              {currentKanaQ.sentence && (
+                <div className="rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700 px-3.5 py-2 text-xs">
+                  <div className="font-jp font-semibold text-slate-800 dark:text-slate-100">
+                    例句：{currentKanaQ.sentence}
+                  </div>
+                  <div className="text-slate-500">{currentKanaQ.sentenceZh}</div>
+                </div>
+              )}
+
+              {/* IME Typing Input vs Multiple Choice */}
+              {currentKanaQ.type === 'ime_typing' ? (
+                <form onSubmit={handleKanaTypingSubmit} className="space-y-3">
+                  <div className="flex items-center justify-between text-xs text-slate-500">
+                    <span>
+                      提示：<strong className="text-jp dark:text-rose-400">{currentKanaQ.cueText}</strong>
+                    </span>
+                    <label className="inline-flex items-center gap-1.5 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={allowRomajiFallback}
+                        onChange={(e) => setAllowRomajiFallback(e.target.checked)}
+                        className="rounded border-slate-300 text-jp focus:ring-jp"
+                      />
+                      <span>允许罗马音</span>
+                    </label>
+                  </div>
+
+                  <div className="flex gap-2">
+                    <input
+                      ref={kanaInputRef}
+                      type="text"
+                      lang="ja"
+                      autoComplete="off"
+                      autoCorrect="off"
+                      spellCheck={false}
+                      disabled={kanaTypingState !== null}
+                      value={kanaTyped}
+                      onChange={(e) => setKanaTyped(e.target.value)}
+                      onCompositionStart={() => {
+                        kanaComposingRef.current = true;
+                      }}
+                      onCompositionEnd={() => {
+                        kanaComposingRef.current = false;
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && kanaComposingRef.current) {
+                          e.preventDefault();
+                        }
+                      }}
+                      placeholder="用日语输入法打出假名后按回车..."
+                      className="flex-1 min-h-[48px] px-4 rounded-xl border-2 border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-jp text-lg font-bold text-slate-900 dark:text-white focus:outline-none focus:border-jp"
+                    />
+                    {kanaTypingState === null && (
+                      <button
+                        type="submit"
+                        className="min-h-[48px] px-5 rounded-xl bg-jp hover:bg-jp-dark text-white text-sm font-bold shrink-0"
+                      >
+                        校验
+                      </button>
+                    )}
+                  </div>
+
+                  {kanaTypingState && (
+                    <div
+                      className={`p-3 rounded-xl border text-xs sm:text-sm space-y-1 ${
+                        kanaTypingState === 'correct'
+                          ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200'
+                          : 'bg-rose-50 dark:bg-rose-950/40 border-rose-300 dark:border-rose-800 text-rose-800 dark:text-rose-200'
+                      }`}
+                    >
+                      <div className="font-bold flex items-center gap-1.5">
+                        {kanaTypingState === 'correct' ? (
+                          <>
+                            <CheckCircle2 className="w-4 h-4" />
+                            <span>打字完全正确！「{currentKanaQ.preferredDisplay}」</span>
+                          </>
+                        ) : (
+                          <>
+                            <XCircle className="w-4 h-4" />
+                            <span>正确答案：「{currentKanaQ.preferredDisplay}」</span>
+                          </>
+                        )}
+                      </div>
+                      <p className="opacity-90">{currentKanaQ.explanation}</p>
+                    </div>
+                  )}
+                </form>
+              ) : (
+                <div className="space-y-3">
+                  <div className="grid grid-cols-2 gap-2.5">
+                    {currentKanaQ.options.map((opt, idx) => {
+                      const answered = kanaPicked !== null;
+                      const isCorrect = idx === currentKanaQ.answerIndex;
+                      const isPicked = idx === kanaPicked;
+                      let cls =
+                        'bg-slate-50 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white hover:border-jp';
+                      if (answered) {
+                        if (isCorrect) {
+                          cls =
+                            'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-400 text-emerald-800 dark:text-emerald-200';
+                        } else if (isPicked) {
+                          cls =
+                            'bg-rose-50 dark:bg-rose-950/50 border-rose-400 text-rose-800 dark:text-rose-200';
+                        } else {
+                          cls =
+                            'bg-slate-50/50 dark:bg-slate-900 border-slate-200/50 dark:border-slate-800 text-slate-400';
+                        }
+                      }
+                      return (
+                        <button
+                          key={idx}
+                          type="button"
+                          disabled={answered}
+                          onClick={() => handleKanaPick(idx)}
+                          className={`min-h-[52px] px-3 py-2 rounded-xl border-2 font-jp font-bold transition-all ${
+                            currentKanaQ.type === 'context_word'
+                              ? 'text-xs sm:text-sm text-left'
+                              : 'text-xl sm:text-2xl text-center'
+                          } ${cls}`}
+                        >
+                          {opt}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {kanaPicked !== null && (
+                    <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm text-slate-700 dark:text-slate-200">
+                      <span className="font-bold mr-1.5">
+                        {kanaPicked === currentKanaQ.answerIndex ? '✓ 回答正确！' : '✗ 解析：'}
+                      </span>
+                      {currentKanaQ.explanation}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {(kanaPicked !== null || kanaTypingState !== null) && kanaIdx + 1 < kanaQuestions.length && (
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={handleKanaNext}
+                    className="min-h-[42px] px-5 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs sm:text-sm font-bold inline-flex items-center gap-1"
+                  >
+                    <span>下一题</span>
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* ===================== MODULE C: INLINE JP FLASHCARD REVIEW (q1-2+ ONLY) ===================== */}
       {quota.jpCardsTarget > 0 && currentJpCard && (
         <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 shadow-sm space-y-4">
           <div className="flex items-center justify-between gap-2">
@@ -502,7 +1056,7 @@ export function TaskSessionView({
                 <span>步骤 1 · 内置日语 SRS 词卡速刷</span>
               </div>
               <h3 className="text-base font-bold text-slate-900 dark:text-white mt-0.5">
-                本节目标：完成 {quota.jpCardsTarget} 张日语词卡复习（进度 {Math.min(jpCardsDone, quota.jpCardsTarget)}/{quota.jpCardsTarget}）
+                完成 {quota.jpCardsTarget} 张词卡复习（进度 {Math.min(jpCardsDone, quota.jpCardsTarget)}/{quota.jpCardsTarget}）
               </h3>
             </div>
             {jpCardsDone >= quota.jpCardsTarget && (
@@ -541,13 +1095,9 @@ export function TaskSessionView({
                 <Volume2 className="w-4 h-4" />
               </button>
             </div>
-
             {currentJpCard.reading && (
-              <div className="font-jp text-sm text-slate-500 dark:text-slate-400">
-                {currentJpCard.reading}
-              </div>
+              <div className="font-jp text-sm text-slate-500">{currentJpCard.reading}</div>
             )}
-
             {!cardFlipped ? (
               <div className="text-xs text-slate-400 pt-2">点击卡片翻转查看释义与例句</div>
             ) : (
@@ -561,11 +1111,6 @@ export function TaskSessionView({
                       {currentJpCard.example}
                     </div>
                     <div className="text-slate-500">{currentJpCard.exampleZh}</div>
-                  </div>
-                )}
-                {currentJpCard.tip && (
-                  <div className="text-[11px] text-slate-500 dark:text-slate-400 text-center">
-                    💡 {currentJpCard.tip}
                   </div>
                 )}
               </div>
@@ -610,7 +1155,7 @@ export function TaskSessionView({
         </section>
       )}
 
-      {/* ===================== MODULE C: INLINE CONSOLIDATION QUIZ / FR WARM-UP ===================== */}
+      {/* ===================== MODULE D: INLINE CONSOLIDATION QUIZ / FR WARM-UP ===================== */}
       {quizTargetCount > 0 && (
         <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 shadow-sm space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -655,7 +1200,7 @@ export function TaskSessionView({
                   {currentQuizQ.category}
                 </span>
                 <span className="font-mono">
-                  第 {quizIdx + 1} / {quizList.length} 题 · 本轮答对 {quizCorrectCount} 题
+                  第 {quizIdx + 1} / {quizList.length} 题 · 答对 {quizCorrectCount} 题
                 </span>
               </div>
 
@@ -744,7 +1289,7 @@ export function TaskSessionView({
         </section>
       )}
 
-      {/* Supplementary External Links (Compact footer strip) */}
+      {/* Supplementary External Links */}
       {(task.resources || []).length > 0 && (
         <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-4 shadow-sm flex flex-wrap items-center justify-between gap-2">
           <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500">

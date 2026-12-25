@@ -13,6 +13,40 @@ export function buildBilibiliWatchUrl(bvid) {
 }
 
 export const JP_STAGE_VIDEOS = {
+  'q1-1': [
+    {
+      bvid: 'BV1TA411e71g',
+      title: '1 分钟速记五十音图！清音背诵口诀与记忆法',
+      author: '修可人',
+      duration: '00:52',
+      views: '11.5万播放 · 101评',
+      summary: '11 万播放高赞洗脑口诀，1 分钟建立清音整体顺序感，零压力入门',
+    },
+    {
+      bvid: 'BV1354y1U7GH',
+      title: '1 分钟速记五十音图第 2 弹：清音+浊音+半浊音口诀',
+      author: '修可人',
+      duration: '00:47',
+      views: '1.7万播放 · 41评',
+      summary: '短小精悍串联清浊半浊音规律，适合第 6–7 天学习浊音时跟读',
+    },
+    {
+      bvid: 'BV1Ph411R78j',
+      title: '1 分钟速记五十音图：拗音背诵口诀！',
+      author: '修可人',
+      duration: '00:55',
+      views: '26.9万播放 · 143评',
+      summary: '27 万播放爆款口诀，1 分钟顺下来全部高频拗音发音节奏',
+    },
+    {
+      bvid: 'BV1zb411M7tS',
+      title: '8 分钟五十音图零基础速记方法精讲',
+      author: 'you桃花源',
+      duration: '08:00',
+      views: '3.7k播放',
+      summary: '系统拆解平假名/片假名字形关联与记忆技巧，适合晚间精学慢看',
+    },
+  ],
   'q1-2': [
     {
       bvid: 'BV1KhkdYEEEc',
@@ -359,5 +393,5 @@ export function getStageBilibiliVideos(lang = 'jp', stageId = '') {
   if (lang === 'fr') {
     return FR_STAGE_VIDEOS[stageId] || FR_STAGE_VIDEOS['q1-4'];
   }
-  return JP_STAGE_VIDEOS[stageId] || JP_STAGE_VIDEOS['q1-2'];
+  return JP_STAGE_VIDEOS[stageId] || JP_STAGE_VIDEOS['q1-1'];
 }

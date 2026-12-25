@@ -17,7 +17,7 @@ import { Modal } from './components/common/Modal';
 import { PostStudyQuizModal } from './components/common/PostStudyQuizModal';
 import { GeminiMnemonicModal } from './components/common/GeminiMnemonicModal';
 import { TodayView } from './components/today/TodayView';
-import { KanaView } from './components/kana/KanaView';
+import { KanaChartPage } from './components/kana/KanaChartPage';
 import { FlashcardsView } from './components/flashcards/FlashcardsView';
 import { RoadmapView } from './components/roadmap/RoadmapView';
 import { MistakesView } from './components/mistakes/MistakesView';
@@ -44,6 +44,7 @@ export default function App() {
 
   const [activeTab, setActiveTab] = useState('today');
   const [activeSessionTaskId, setActiveSessionTaskId] = useState(null);
+  const [kanaChartOpen, setKanaChartOpen] = useState(false);
   const [settingsSection, setSettingsSection] = useState(null);
   const [dayMode, setDayMode] = useState(() => (new Date().getDay() === 0 ? 'sunday' : 'weekday'));
   const [flashcardPreset, setFlashcardPreset] = useState({ lang: 'all', mode: 'due' });
@@ -296,8 +297,7 @@ export default function App() {
       setFlashcardPreset({ lang: 'all', mode: 'leech' });
       setActiveTab('flashcards');
     } else if (target === 'kana' || target === 'kana-chart') {
-      setActiveTab('kana');
-      setActiveSessionTaskId(null);
+      setKanaChartOpen(true);
     } else if (target === 'mistakes') {
       setActiveTab('mistakes');
     } else if (target === 'roadmap') {
@@ -332,10 +332,13 @@ export default function App() {
     activeTab,
     disabled: hasOpenModal,
     canSwipeBackSubpage:
+      kanaChartOpen ||
       (activeTab === 'sync' && Boolean(settingsSection)) ||
       (activeTab === 'today' && Boolean(activeSessionTaskId)),
     onSwipeBackSubpage: () => {
-      if (activeTab === 'today' && activeSessionTaskId) {
+      if (kanaChartOpen) {
+        setKanaChartOpen(false);
+      } else if (activeTab === 'today' && activeSessionTaskId) {
         setActiveSessionTaskId(null);
       } else {
         setSettingsSection(null);
@@ -343,6 +346,7 @@ export default function App() {
       window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
     },
     onSelectTab: (nextTab) => {
+      setKanaChartOpen(false);
       setActiveTab(nextTab);
       setSettingsSection(null);
       setActiveSessionTaskId(null);
@@ -362,6 +366,7 @@ export default function App() {
       <Header
         activeTab={activeTab}
         onTabChange={(tab) => {
+          setKanaChartOpen(false);
           setActiveTab(tab);
           if (tab !== 'sync') setSettingsSection(null);
           if (tab !== 'today') setActiveSessionTaskId(null);
@@ -386,7 +391,7 @@ export default function App() {
       >
         <div key={enterAnim.seq} className={`space-y-5 ${enterAnimClass}`}>
           {/* Top Full-Width Check-in Calendar Strip (shown on Today Overview & Roadmap only) */}
-          {(activeTab === 'roadmap' || (activeTab === 'today' && !activeSessionTaskId)) && (
+          {!kanaChartOpen && (activeTab === 'roadmap' || (activeTab === 'today' && !activeSessionTaskId)) && (
             <GoalDashboard
               metrics={store.metrics}
               dailyLogs={store.state.dailyLogs}
@@ -394,43 +399,55 @@ export default function App() {
             />
           )}
 
-          {/* Active Tab View */}
-          {activeTab === 'today' && (
-            <TodayView
-              dayMode={dayMode}
-              onDayModeChange={setDayMode}
-              state={store.state}
-              metrics={store.metrics}
-              activeSessionTaskId={activeSessionTaskId}
-              onEnterSession={(taskId) => {
-                setActiveSessionTaskId(taskId);
+          {/* Standalone Pure Gojuon Reference Chart Page (accessible anytime without taking a bottom tab) */}
+          {kanaChartOpen ? (
+            <KanaChartPage
+              onBack={() => {
+                setKanaChartOpen(false);
                 window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
               }}
-              onExitSession={() => {
-                setActiveSessionTaskId(null);
-                window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
-              }}
-              onUpdateTaskProgress={store.updateDailyTaskProgress}
-              onAutoCompleteTask={store.completeTaskAutomatically}
-              activeTimerTaskId={timerTask?.id || null}
-              isTimerRunning={timerRunning}
-              onStartFocusTimer={handleStartFocusTimer}
-              onNavigateInternal={handleNavigateInternal}
-              srs={srs}
-              onAddMistake={store.addMistake}
-              onAddCard={srs.addCard}
-              onTriggerPostStudyQuiz={(ctx) => setQuizContext(ctx)}
               addToast={store.addToast}
             />
-          )}
-
-          {activeTab === 'kana' && (
-            <KanaView
-              kanaProgress={store.state.kanaProgress}
-              onUpdateKanaProgress={store.updateKanaProgress}
-              addToast={store.addToast}
-            />
-          )}
+          ) : (
+            <>
+              {/* Active Tab View */}
+              {activeTab === 'today' && (
+                <TodayView
+                  dayMode={dayMode}
+                  onDayModeChange={setDayMode}
+                  state={store.state}
+                  metrics={store.metrics}
+                  activeSessionTaskId={activeSessionTaskId}
+                  onEnterSession={(taskId) => {
+                    setActiveSessionTaskId(taskId);
+                    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+                  }}
+                  onExitSession={() => {
+                    setActiveSessionTaskId(null);
+                    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+                  }}
+                  onOpenKanaChart={() => {
+                    setKanaChartOpen(true);
+                    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+                  }}
+                  onUpdateTaskProgress={store.updateDailyTaskProgress}
+                  onAutoCompleteTask={store.completeTaskAutomatically}
+                  onUpdateKanaProgress={store.updateKanaProgress}
+                  onGraduateGojuonStage={() => {
+                    store.toggleRoadmapItem('q1', 'q1-1');
+                    setActiveSessionTaskId(null);
+                    store.addToast('恭喜五十音毕业！每日任务已自动进阶至「三类动词变形」阶段！', 'success', 4500);
+                  }}
+                  activeTimerTaskId={timerTask?.id || null}
+                  isTimerRunning={timerRunning}
+                  onStartFocusTimer={handleStartFocusTimer}
+                  onNavigateInternal={handleNavigateInternal}
+                  srs={srs}
+                  onAddMistake={store.addMistake}
+                  onAddCard={srs.addCard}
+                  addToast={store.addToast}
+                />
+              )}
 
           {activeTab === 'flashcards' && (
             <FlashcardsView
@@ -470,23 +487,25 @@ export default function App() {
             />
           )}
 
-          {activeTab === 'sync' && (
-            <SyncReminderView
-              state={store.state}
-              srs={srs}
-              reminder={reminder}
-              cloudSync={cloudSync}
-              theme={store.state.settings.theme}
-              onToggleTheme={store.toggleTheme}
-              initialSection={settingsSection}
-              onSectionChange={setSettingsSection}
-              onOpenScanner={() => setScannerOpen(true)}
-              onUpdateDifficultyLevels={store.updateDifficultyLevels}
-              onUpdateReminderItem={store.updateReminderItem}
-              onUpdateWebhookUrl={store.updateWebhookUrl}
-              onPreviewImport={openImportPreview}
-              addToast={store.addToast}
-            />
+              {activeTab === 'sync' && (
+                <SyncReminderView
+                  state={store.state}
+                  srs={srs}
+                  reminder={reminder}
+                  cloudSync={cloudSync}
+                  theme={store.state.settings.theme}
+                  onToggleTheme={store.toggleTheme}
+                  initialSection={settingsSection}
+                  onSectionChange={setSettingsSection}
+                  onOpenScanner={() => setScannerOpen(true)}
+                  onUpdateDifficultyLevels={store.updateDifficultyLevels}
+                  onUpdateReminderItem={store.updateReminderItem}
+                  onUpdateWebhookUrl={store.updateWebhookUrl}
+                  onPreviewImport={openImportPreview}
+                  addToast={store.addToast}
+                />
+              )}
+            </>
           )}
         </div>
       </main>
@@ -506,6 +525,7 @@ export default function App() {
       <MobileNav
         activeTab={activeTab}
         onTabChange={(tab) => {
+          setKanaChartOpen(false);
           setActiveTab(tab);
           setSettingsSection(null);
           setActiveSessionTaskId(null);

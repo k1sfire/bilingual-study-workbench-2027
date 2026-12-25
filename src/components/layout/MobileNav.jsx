@@ -7,7 +7,7 @@ export function MobileNav({ activeTab, onTabChange, dueCount, pendingMistakesCou
       aria-label="移动端底部导航"
       className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 safe-bottom"
     >
-      <div className="grid grid-cols-6 px-0.5 pt-1">
+      <div className="grid grid-cols-5 px-1 pt-1">
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
           const active = activeTab === item.id;

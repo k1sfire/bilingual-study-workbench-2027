@@ -599,6 +599,167 @@ export function generateKanaDayExam(dayPlan) {
 }
 
 /**
+ * Morning warm-up (6 questions: Listening & Recognition) — gentle entry for Gojuon stage.
+ * 3 x listen_pick + 3 x script_match strictly from today's new + review rows.
+ */
+export function generateKanaMorningWarmup(dayPlan) {
+  const newItems = (dayPlan?.newRows || []).flatMap((id) =>
+    (KANA_ROW_MAP.get(id)?.items || []).map((it) => ({ ...it, rowId: id }))
+  );
+  const reviewItems = (dayPlan?.reviewRows || []).flatMap((id) =>
+    (KANA_ROW_MAP.get(id)?.items || []).map((it) => ({ ...it, rowId: id }))
+  );
+  const pool = [...newItems, ...reviewItems];
+  const allItems = getAllKanaItems();
+  const distractorPool = pool.length >= 5 ? pool : allItems;
+
+  const picked = [...shuffle(newItems), ...shuffle(reviewItems)];
+  const source = picked.length >= 6 ? picked : [...picked, ...shuffle(allItems)];
+
+  const questions = [];
+
+  // 3 x Listening recognition
+  source.slice(0, 3).forEach((item, idx) => {
+    const useKata = idx === 2;
+    const distractors = shuffle(
+      distractorPool.filter((o) => o.romaji !== item.romaji && o.hira !== item.hira)
+    ).slice(0, 3);
+    const opts = shuffle([item, ...distractors]);
+    questions.push({
+      id: `km-listen-${idx}-${item.hira}`,
+      type: 'listen_pick',
+      typeLabel: '听音辨假名',
+      audioText: item.hira,
+      prompt: useKata ? '听发音，选出对应的片假名' : '听发音，选出对应的平假名',
+      options: opts.map((o) => (useKata ? o.kata : o.hira)),
+      answerIndex: opts.findIndex((o) => o.hira === item.hira),
+      explanation: `「${item.hira} / ${item.kata}」读作 ${item.romaji}。${item.mnemonic}`,
+    });
+  });
+
+  // 3 x Hiragana <-> Katakana match
+  source.slice(3, 6).forEach((item, idx) => {
+    const hiraToKata = idx % 2 === 0;
+    const distractors = shuffle(
+      distractorPool.filter((o) => o.romaji !== item.romaji && o.hira !== item.hira)
+    ).slice(0, 3);
+    const opts = shuffle([item, ...distractors]);
+    questions.push({
+      id: `km-script-${idx}-${item.hira}`,
+      type: 'script_match',
+      typeLabel: '平片互译',
+      audioText: item.hira,
+      prompt: hiraToKata
+        ? `平假名「${item.hira}」对应的片假名是？`
+        : `片假名「${item.kata}」对应的平假名是？`,
+      bigSymbol: hiraToKata ? item.hira : item.kata,
+      options: opts.map((o) => (hiraToKata ? o.kata : o.hira)),
+      answerIndex: opts.findIndex((o) => o.hira === item.hira),
+      explanation: `「${item.hira}」↔「${item.kata}」（${item.romaji}）。${item.mnemonic}`,
+    });
+  });
+
+  return shuffle(questions);
+}
+
+/**
+ * Evening writing/reading/typing exam (8 questions) — integrates Japanese IME typing
+ * + contextual words/sentences + confusable contrast directly into the daily task!
+ */
+export function generateKanaEveningExam(dayPlan) {
+  const activeRows = [
+    ...(dayPlan?.newRows || []),
+    ...(dayPlan?.reviewRows || []),
+  ];
+  const newItems = (dayPlan?.newRows || []).flatMap((id) =>
+    (KANA_ROW_MAP.get(id)?.items || []).map((it) => ({ ...it, rowId: id }))
+  );
+  const reviewItems = (dayPlan?.reviewRows || []).flatMap((id) =>
+    (KANA_ROW_MAP.get(id)?.items || []).map((it) => ({ ...it, rowId: id }))
+  );
+  const allItems = getAllKanaItems();
+  const prioritized = [...shuffle(newItems), ...shuffle(reviewItems)];
+  const kanaSource = prioritized.length >= 4 ? prioritized : shuffle(allItems);
+
+  const questions = [];
+
+  // 1. Single Kana IME Typing (2 questions)
+  kanaSource.slice(0, 2).forEach((it, idx) => {
+    questions.push({
+      id: `ke-type-k-${idx}-${it.hira}`,
+      type: 'ime_typing',
+      typeLabel: '日语打字（写）',
+      audioText: it.hira,
+      prompt: `听音并用日语输入法打出读音「${it.romaji}」对应的平假名`,
+      cueText: `读音 ${it.romaji} · 字源「${it.origin}」`,
+      expectedAnswers: [it.hira, it.kata],
+      preferredDisplay: it.hira,
+      romajiFallback: it.accept,
+      explanation: `「${it.romaji}」= ${it.hira} / ${it.kata}。${it.mnemonic}`,
+    });
+  });
+
+  // 2. Real Word IME Typing (2 questions)
+  const matchingWords = shuffle(
+    KANA_CONTEXT_WORDS.filter((w) => activeRows.includes(w.rowId))
+  );
+  const wordPool = matchingWords.length >= 4 ? matchingWords : [...matchingWords, ...shuffle(KANA_CONTEXT_WORDS)];
+  wordPool.slice(0, 2).forEach((w, idx) => {
+    questions.push({
+      id: `ke-type-w-${idx}-${w.kana}`,
+      type: 'ime_typing',
+      typeLabel: '词句打字（写）',
+      audioText: w.kana,
+      prompt: `听音并用日语输入法打出单词「${w.zh}（${w.kanji}）」的假名`,
+      cueText: `读音提示：${w.romaji}`,
+      sentence: w.sentence,
+      sentenceZh: w.sentenceZh,
+      expectedAnswers: [w.kana],
+      preferredDisplay: w.kana,
+      romajiFallback: [w.romaji.replace(/-/g, '')],
+      explanation: `「${w.kana}（${w.kanji}）」读作 ${w.romaji}。例句：${w.sentence}（${w.sentenceZh}）`,
+    });
+  });
+
+  // 3. Contextual Word & Sentence Reading (2 questions)
+  wordPool.slice(2, 4).forEach((word, idx) => {
+    const otherWords = shuffle(KANA_CONTEXT_WORDS.filter((w) => w.kana !== word.kana)).slice(0, 3);
+    const opts = shuffle([word, ...otherWords]);
+    questions.push({
+      id: `ke-ctx-${idx}-${word.kana}`,
+      type: 'context_word',
+      typeLabel: '词句拼读（读）',
+      audioText: word.sentence,
+      prompt: `听例句并选出「${word.kana}」对应的含义与读音`,
+      bigSymbol: word.kana,
+      sentence: word.sentence,
+      sentenceZh: word.sentenceZh,
+      options: opts.map((o) => `${o.romaji} · ${o.zh}（${o.kanji}）`),
+      answerIndex: opts.findIndex((o) => o.kana === word.kana),
+      explanation: `「${word.kana}（${word.kanji}）」= ${word.zh}。例句：${word.sentence}（${word.sentenceZh}）`,
+    });
+  });
+
+  // 4. Confusable Kana Quick-Judge (2 questions)
+  shuffle(CONFUSABLE_DRILLS)
+    .slice(0, 2)
+    .forEach((drill) => {
+      questions.push({
+        id: `ke-conf-${drill.id}`,
+        type: 'confusable',
+        typeLabel: '易混辨析',
+        audioText: drill.audio,
+        prompt: drill.prompt,
+        options: drill.options,
+        answerIndex: drill.answerIndex,
+        explanation: drill.tip,
+      });
+    });
+
+  return shuffle(questions);
+}
+
+/**
  * Pool for the standalone "打字特训" mode inside the Gojuon module.
  */
 export function buildTypingDrillPool(mode = 'words') {

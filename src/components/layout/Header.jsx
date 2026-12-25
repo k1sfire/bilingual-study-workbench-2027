@@ -1,7 +1,6 @@
 import React from 'react';
 import {
   CalendarCheck,
-  Languages,
   Layers,
   Map as MapIcon,
   BookMarked,
@@ -14,7 +13,6 @@ import { SyncStatusBadge } from '../common/SyncStatusBadge';
 
 export const NAV_ITEMS = [
   { id: 'today', label: '今日', fullLabel: '今日 105m', icon: CalendarCheck },
-  { id: 'kana', label: '五十音', fullLabel: '五十音计划与考察', icon: Languages },
   { id: 'flashcards', label: '词卡', fullLabel: '双语 SRS 词卡', icon: Layers },
   { id: 'roadmap', label: '路线', fullLabel: '2027 路线与统计', icon: MapIcon },
   { id: 'mistakes', label: '错题', fullLabel: '双语错题本', icon: BookMarked },
@@ -57,7 +55,7 @@ export function Header({
           </div>
         </button>
 
-        {/* Desktop Nav */}
+        {/* Desktop Nav (Clean 5 tabs) */}
         <nav className="hidden md:flex items-center gap-1" aria-label="主导航">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
@@ -74,7 +72,7 @@ export function Header({
                 key={item.id}
                 type="button"
                 onClick={() => onTabChange(item.id)}
-                className={`min-h-[40px] px-3 py-2 rounded-xl text-sm font-medium inline-flex items-center gap-1.5 transition-all ${
+                className={`min-h-[40px] px-3.5 py-2 rounded-xl text-sm font-medium inline-flex items-center gap-1.5 transition-all ${
                   active
                     ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900 shadow-sm'
                     : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
